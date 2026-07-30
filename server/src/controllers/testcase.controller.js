@@ -1,4 +1,4 @@
-const TestCase = require("../models/testCase.model");
+const TestCase = require("../models/testcase.model");
 const Problem = require("../models/problem.model"); // Links your problem schema definition
 
 // POST /api/testcases
