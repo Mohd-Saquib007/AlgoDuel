@@ -34,7 +34,7 @@ function Register() {
     setError("");
     setSuccess("");
 
-    const { username, email, password, confirmPassword } = formData;
+    const { fullName, username, email, password, confirmPassword } = formData;
 
     if (!username || !email || !password || !confirmPassword) {
       setError("Please fill in all required fields.");
@@ -54,6 +54,7 @@ function Register() {
     setIsLoading(true);
     try {
       const response = await register({
+        fullName,
         username,
         email,
         password,
@@ -85,7 +86,6 @@ function Register() {
   return (
     <div className="min-h-screen bg-[#1E1E1E] flex">
       {/* Left Side */}
-
       <div className="hidden lg:flex w-1/2 flex-col justify-center px-20 text-white">
         <div className="flex items-center gap-3">
           <Code2 size={36} className="text-[#A3FF12]" />
@@ -109,8 +109,7 @@ function Register() {
       </div>
 
       {/* Right Side */}
-
-      <div className="flex w-full items-center justify-center lg:w-1/2">
+      <div className="flex w-full items-center justify-center lg:w-1/2 px-6">
         <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#252526] p-10">
           <h2 className="text-3xl font-bold text-white">Create Account</h2>
 
