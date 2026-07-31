@@ -43,10 +43,10 @@ function Login() {
       const response = await login({ email, password });
 
       setSuccess("Login successful!");
-      if (response.token) {
+      if (response?.token) {
         localStorage.setItem("token", response.token);
       }
-      if (response.user) {
+      if (response?.user) {
         localStorage.setItem("user", JSON.stringify(response.user));
       }
 
@@ -54,7 +54,7 @@ function Login() {
         navigate("/dashboard");
       }, 1000);
     } catch (err) {
-      console.error(err);
+      console.error("Login error:", err);
       const serverMessage =
         err.response?.data?.message ||
         "Login failed. Please check your credentials and try again.";
