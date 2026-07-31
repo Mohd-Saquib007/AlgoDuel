@@ -61,10 +61,10 @@ function Register() {
       });
 
       setSuccess("Account created successfully!");
-      if (response.token) {
+      if (response?.token) {
         localStorage.setItem("token", response.token);
       }
-      if (response.user) {
+      if (response?.user) {
         localStorage.setItem("user", JSON.stringify(response.user));
       }
 
@@ -72,7 +72,7 @@ function Register() {
         navigate("/dashboard");
       }, 1500);
     } catch (err) {
-      console.error(err);
+      console.error("Registration error:", err);
       const serverMessage =
         err.response?.data?.message ||
         err.response?.data?.errors?.[0]?.msg ||
