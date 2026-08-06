@@ -6,18 +6,17 @@ function BattleFound() {
   const [countdown, setCountdown] = useState(10);
   const navigate = useNavigate();
 
-  // Extract real-time room configuration payload safely
   const roomData = JSON.parse(sessionStorage.getItem("activeMatchRoom") || "{}");
   const localUser = JSON.parse(localStorage.getItem("user") || "{}");
 
-  // Determine who you are inside the match structure to assign sides correctly
-  const isPlayer1 = roomData.player1?.userId === (localUser._id || localUser.id);
+  const currentUserId = String(localUser._id || localUser.id || "");
+
+  const isPlayer1 = String(roomData.player1?.userId) === currentUserId;
   const coreMe = isPlayer1 ? roomData.player1 : roomData.player2;
   const coreRival = isPlayer1 ? roomData.player2 : roomData.player1;
 
-  // Fallback defaults if matching structures are loading slowly
-  const myName = coreMe?.username || "You";
-  const myRating = coreMe?.rating || 1200;
+  const myName = coreMe?.username || localUser.username || "You";
+  const myRating = coreMe?.rating || localUser.rating || 1200;
   const rivalName = coreRival?.username || "Opponent";
   const rivalRating = coreRival?.rating || 1200;
 
@@ -52,7 +51,7 @@ function BattleFound() {
         </div>
 
         <div className="mt-12 grid grid-cols-1 md:grid-cols-7 items-center gap-y-8 relative z-10">
-          {/* Dynamic You Container */}
+          {/* You Container */}
           <div className="md:col-span-3 text-center space-y-4">
             <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-[#A3FF12] text-3xl font-black text-black shadow-[0_0_30px_rgba(163,255,18,0.15)] tracking-tighter">
               {getInitials(myName)}
@@ -69,7 +68,7 @@ function BattleFound() {
             <h1 className="text-5xl font-black text-gray-700 italic select-none tracking-tighter">VS</h1>
           </div>
 
-          {/* Dynamic Rival Container */}
+          {/* Rival Container */}
           <div className="md:col-span-3 text-center space-y-4">
             <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-cyan-500 text-3xl font-black text-black shadow-[0_0_30px_rgba(6,182,212,0.15)] tracking-tighter">
               {getInitials(rivalName)}
