@@ -44,7 +44,7 @@ function SearchFilter({
         <select
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
-          className="rounded-xl border border-white/5 bg-[#1E1E1E] px-4 py-3 text-sm text-gray-300 outline-none transition focus:border-[#A3FF12] max-w-[200px] cursor-pointer"
+          className="rounded-xl border border-white/5 bg-[#1E1E1E] px-4 py-3 text-sm text-gray-300 outline-none transition focus:border-[#A3FF12] max-w-200px cursor-pointer"
         >
           {topics.map((item) => (
             <option key={item} value={item}>
