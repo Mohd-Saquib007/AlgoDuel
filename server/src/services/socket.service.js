@@ -1,4 +1,6 @@
 const Problem = require("../models/problem.model");
+const User = require("../models/user.model");
+const { calculateEloRatings } = require("../utils/elo");
 
 let matchmakingQueue = []; 
 const activeRooms = new Map(); 
@@ -43,7 +45,7 @@ const initSocketManager = (io, app) => {
     });
 
     // --- 🟢 FIXED: DYNAMIC WIN/LOSS INTERCEPTION LAYER ---
-    socket.on("submit_success", ({ roomId, userId, runtime, memory }) => {
+    socket.on("submit_success", async ({ roomId, userId, runtime, memory }) => {
       const room = activeRooms.get(roomId);
       if (!room) return;
 
@@ -65,9 +67,59 @@ const initSocketManager = (io, app) => {
         return;
       }
 
+      // Clear the room immediately so a duplicate "submit_success" firing
+      // (e.g. a race on double-click) can never double-apply a rating change.
+      activeRooms.delete(roomId);
+
       const durationMs = Date.now() - room.startTime;
       const minutes = Math.floor(durationMs / 60000);
       const seconds = Math.floor((durationMs % 60000) / 1000);
+
+      let ratingChange = 18; // sane fallback if the DB update below fails
+      let winnerNewRating = winner.rating || 1200;
+      let loserNewRating = loser.rating || 1200;
+
+      try {
+        const [winnerDoc, loserDoc] = await Promise.all([
+          User.findById(winner.userId),
+          User.findById(loser.userId),
+        ]);
+
+        if (winnerDoc && loserDoc) {
+          const winnerBattlesPlayed =
+            (winnerDoc.battleWins || 0) + (winnerDoc.battleLosses || 0);
+
+          const eloResult = calculateEloRatings(
+            winnerDoc.rating || 1200,
+            loserDoc.rating || 1200,
+            { winnerBattlesPlayed }
+          );
+
+          ratingChange = eloResult.ratingChange;
+          winnerNewRating = eloResult.winnerNewRating;
+          loserNewRating = eloResult.loserNewRating;
+
+          winnerDoc.rating = winnerNewRating;
+          winnerDoc.highestRating = Math.max(
+            winnerDoc.highestRating || 0,
+            winnerNewRating
+          );
+          winnerDoc.battleWins = (winnerDoc.battleWins || 0) + 1;
+          winnerDoc.currentStreak = (winnerDoc.currentStreak || 0) + 1;
+
+          loserDoc.rating = loserNewRating;
+          loserDoc.battleLosses = (loserDoc.battleLosses || 0) + 1;
+          loserDoc.currentStreak = 0;
+
+          await Promise.all([winnerDoc.save(), loserDoc.save()]);
+        } else {
+          console.warn(
+            `🚨 Could not load both players for Elo update (room ${roomId})`
+          );
+        }
+      } catch (err) {
+        console.error("Elo rating update failed:", err.message);
+      }
 
       const matchEndPayload = {
         roomId,
@@ -78,14 +130,13 @@ const initSocketManager = (io, app) => {
         runtime: runtime || "97 ms",
         memory: memory || "15.2 MB",
         duration: `${minutes}m ${seconds}s`,
-        ratingChange: 18
+        ratingChange,
+        winnerNewRating,
+        loserNewRating,
       };
 
       // Broadcast the targeted final scores to the room matrix
       io.to(roomId).emit("match_ended", matchEndPayload);
-      
-      // Clear game pool out of temporary state allocation memory
-      activeRooms.delete(roomId);
     });
 
     socket.on("leave_queue", ({ userId }) => {
