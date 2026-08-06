@@ -17,6 +17,7 @@ import BattleFound from "../pages/Battle/BattleFound";
 import BattleRoom from "../pages/Battle/BattleRoom";
 import BattleResult from "../pages/Battle/BattleResult";
 import ProfilePage from "../pages/Profile/Profile";
+import Leaderboard from "../pages/Leaderboard/Leaderboard";
 import Contests from "../pages/Contest/Contests";
 import ContestDetails from "../pages/Contest/ContestDetails";
 import ContestWorkspace from "../pages/Contest/ContestWorkspace";
@@ -80,6 +81,7 @@ function AppRoutes() {
         
         <Route path="/battle/result" element={<ProtectedRoute><MainLayout><BattleResult /></MainLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><MainLayout><ProfilePage /></MainLayout></ProtectedRoute>} />
+        <Route path="/leaderboard" element={<ProtectedRoute><MainLayout><Leaderboard /></MainLayout></ProtectedRoute>} />
         <Route path="/contests" element={<ProtectedRoute><MainLayout><Contests /></MainLayout></ProtectedRoute>} />
         <Route path="/contests/details" element={<ProtectedRoute><MainLayout><ContestDetails /></MainLayout></ProtectedRoute>} />
 
