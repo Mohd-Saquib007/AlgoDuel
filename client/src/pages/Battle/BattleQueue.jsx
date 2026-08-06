@@ -1,53 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, XCircle, Shield, Globe, Clock } from "lucide-react";
 import socket from "../../services/socket";
 
+const SEARCH_TIMEOUT_LIMIT = 45; // Auto timeout after 45 seconds
+
 function BattleQueue() {
   const [seconds, setSeconds] = useState(0);
+  const [timeoutMessage, setTimeoutMessage] = useState("");
   const navigate = useNavigate();
-  
-  // Safely extract logged-in profile metrics from local cache memory
+  const timerRef = useRef(null);
+
   const localUser = JSON.parse(localStorage.getItem("user") || "{}");
   const userRating = localUser.rating || 1200;
+  const currentUserId = String(localUser._id || localUser.id || `guest_${socket.id}`);
 
   useEffect(() => {
-    // 1. Establish live link connection to backend server cluster
     if (!socket.connected) socket.connect();
 
-    // 2. Emit user profile to register into the matchmaking pool array
     socket.emit("join_queue", {
-      userId: localUser._id || localUser.id || `guest_${Math.random()}`,
+      userId: currentUserId,
       username: localUser.username || "Anonymous Coder",
       rating: userRating
     });
 
-    // 3. Keep track of queue time elapsed
-    const timer = setInterval(() => {
-      setSeconds((prev) => prev + 1);
+    // Clock tick & 45-second timeout handler
+    timerRef.current = setInterval(() => {
+      setSeconds((prev) => {
+        if (prev >= SEARCH_TIMEOUT_LIMIT) {
+          clearInterval(timerRef.current);
+          socket.emit("leave_queue", { userId: currentUserId });
+          setTimeoutMessage("No opponent found in range. Please try again.");
+          setTimeout(() => navigate("/battle"), 2500);
+          return prev;
+        }
+        return prev + 1;
+      });
     }, 1000);
 
-    // 4. Listen for successful match confirmation event from backend
-    socket.on("match_found", (roomPayload) => {
-      console.log("Match successfully verified by socket orchestration:", roomPayload);
-      
-      // Cache the room metadata payload safely so BattleFound and BattleRoom can read it
-      sessionStorage.setItem("activeMatchRoom", JSON.stringify(roomPayload));
-      
-      // Auto-route both screens immediately into the acceptance countdown cockpit
-      navigate("/battle/found");
-    });
+    const handleMatchFound = (roomPayload) => {
+      // Client guard against self-matching
+      if (String(roomPayload.player1.userId) === String(roomPayload.player2.userId)) {
+        console.warn("Self-match payload ignored on client side.");
+        return;
+      }
 
-    // Cleanup listeners and disconnect state hooks on unmount
-    return () => {
-      clearInterval(timer);
-      socket.off("match_found");
+      if (timerRef.current) clearInterval(timerRef.current);
+      sessionStorage.setItem("activeMatchRoom", JSON.stringify(roomPayload));
+      navigate("/battle/found");
     };
-  }, [navigate, localUser, userRating]);
+
+    socket.on("match_found", handleMatchFound);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      socket.off("match_found", handleMatchFound);
+    };
+  }, [navigate, currentUserId, userRating, localUser.username]);
 
   const handleCancel = () => {
-    // Tell the backend to drop this socket out of the pool
-    socket.emit("leave_queue", { userId: localUser._id || localUser.id });
+    if (timerRef.current) clearInterval(timerRef.current);
+    socket.emit("leave_queue", { userId: currentUserId });
     navigate("/battle");
   };
 
@@ -55,7 +68,7 @@ function BattleQueue() {
     <div className="min-h-[calc(100vh-80px)] bg-[#1E1E1E] flex items-center justify-center px-6 text-white">
       <div className="w-full max-w-2xl rounded-3xl border border-white/5 bg-[#141414] p-8 md:p-12 text-center shadow-2xl relative overflow-hidden">
         
-        {/* Pulsing Radar Animation */}
+        {/* Radar Animation */}
         <div className="relative flex items-center justify-center h-24 w-24 mx-auto">
           <div className="absolute inset-0 rounded-full bg-[#A3FF12]/10 animate-ping duration-1000" />
           <div className="absolute h-16 w-16 rounded-full bg-[#A3FF12]/5 border border-[#A3FF12]/20 animate-pulse" />
@@ -89,16 +102,25 @@ function BattleQueue() {
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-1 mx-auto">
               <Clock size={12} className="text-gray-400" /> Search Time
             </p>
-            <h2 className="mt-2 text-2xl font-black text-white font-mono">{seconds}s</h2>
+            <h2 className="mt-2 text-2xl font-black text-white font-mono">{seconds}s / {SEARCH_TIMEOUT_LIMIT}s</h2>
           </div>
         </div>
 
-        {/* Loading progress bars layout */}
+        {timeoutMessage && (
+          <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs font-bold text-red-400 animate-bounce">
+            {timeoutMessage}
+          </div>
+        )}
+
+        {/* Progress Bar */}
         <div className="mt-10 space-y-2">
           <div className="h-1.5 w-full bg-[#1E1E1E] border border-white/5 rounded-full overflow-hidden">
-            <div className="h-full w-full rounded-full bg-gradient-to-r' from-[#A3FF12]/20 via-[#A3FF12] to-[#A3FF12]/20 animate-pulse" />
+            <div 
+              className="h-full rounded-full bg-[#A3FF12] transition-all duration-1000"
+              style={{ width: `${(seconds / SEARCH_TIMEOUT_LIMIT) * 100}%` }}
+            />
           </div>
-          <p className="text-[11px] font-semibold text-gray-600 uppercase tracking-wider animate-pulse">
+          <p className="text-[11px] font-semibold text-gray-600 uppercase tracking-wider">
             Awaiting cluster confirmation link hooks...
           </p>
         </div>
