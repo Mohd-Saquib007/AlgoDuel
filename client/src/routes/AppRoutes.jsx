@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
-// 🟢 CRITICAL FIX: Import ExecutionProvider as a named import alongside your context layout default
+// Execution Provider
 import ExecutionContext, { ExecutionProvider } from "../context/ExecutionContext";
 
 // Pages
@@ -22,7 +22,7 @@ import Contests from "../pages/Contest/Contests";
 import ContestDetails from "../pages/Contest/ContestDetails";
 import ContestWorkspace from "../pages/Contest/ContestWorkspace";
 
-// Structural Layout Helpers & Guard Gates
+// Layout & Security
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import ProtectedRoute from "../components/auth/ProtectedRoute";
@@ -56,7 +56,7 @@ function AppRoutes() {
         <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
         <Route path="/register" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Register />} />
 
-        {/* SECURE PROTECTED ARENA ENCLAVES */}
+        {/* SECURE PROTECTED ROUTES */}
         <Route path="/dashboard" element={<ProtectedRoute><MainLayout><Dashboard /></MainLayout></ProtectedRoute>} />
         <Route path="/problems" element={<ProtectedRoute><MainLayout><Problems /></MainLayout></ProtectedRoute>} />
         <Route path="/problems/:id" element={<ProtectedRoute><MainLayout><ProblemDetails /></MainLayout></ProtectedRoute>} />
@@ -65,15 +65,13 @@ function AppRoutes() {
         <Route path="/battle/queue" element={<ProtectedRoute><MainLayout><BattleQueue /></MainLayout></ProtectedRoute>} />
         <Route path="/battle/found" element={<ProtectedRoute><MainLayout><BattleFound /></MainLayout></ProtectedRoute>} />
         
-        {/* 🟢 CRITICAL FIX: Wrapped inside ExecutionProvider so CodeEditor can hook variables seamlessly */}
+        {/* 🟢 FULLSCREEN ISOLATED WORKSPACE: No MainLayout wrapper to prevent screen height clipping */}
         <Route 
           path="/battle/room" 
           element={
             <ProtectedRoute>
               <ExecutionProvider>
-                <MainLayout>
-                  <BattleRoom />
-                </MainLayout>
+                <BattleRoom />
               </ExecutionProvider>
             </ProtectedRoute>
           } 
@@ -85,7 +83,7 @@ function AppRoutes() {
         <Route path="/contests" element={<ProtectedRoute><MainLayout><Contests /></MainLayout></ProtectedRoute>} />
         <Route path="/contests/details" element={<ProtectedRoute><MainLayout><ContestDetails /></MainLayout></ProtectedRoute>} />
 
-        {/* LIVE WORKSPACE ISOLATION TIERS */}
+        {/* WORKSPACE ROUTES */}
         <Route path="/workspace/:problemSlug" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
         <Route path="/contests/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
 
