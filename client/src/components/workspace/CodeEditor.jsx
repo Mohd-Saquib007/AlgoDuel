@@ -1,12 +1,14 @@
 import { useEffect, useContext, useState } from "react";
-import axios from "axios";
+import api from "../../api/axios";
 import ExecutionContext from "../../context/ExecutionContext";
+import { useAuth } from "../../context/AuthContext";
 import Editor from "@monaco-editor/react";
 
 function CodeEditor({ problemSlug, isBattleMode, problemData: passedProblemData }) {
   // 🟢 CRITICAL FIX: Extract context object reference defensively to prevent blank reference page crashes
   const context = useContext(ExecutionContext);
-  
+  const { isAuthenticated } = useAuth();
+
   const language = context?.language || "cpp";
   const setLanguage = context?.setLanguage || (() => {});
   const code = context?.code || "";
@@ -17,21 +19,31 @@ function CodeEditor({ problemSlug, isBattleMode, problemData: passedProblemData 
   const [editorCache, setEditorCache] = useState({});
 
   useEffect(() => {
+    // A previous run of this effect (for a DIFFERENT problemSlug/language)
+    // can still be awaiting a response when the user navigates again —
+    // without this guard, whichever fetch resolves last wins and can
+    // overwrite the correct editor content with a stale problem's code.
+    let cancelled = false;
+
     const syncProblemAndCode = async () => {
       let activeData = null;
       if (isBattleMode && passedProblemData) {
         activeData = passedProblemData;
-        setProblemData(passedProblemData);
+        if (!cancelled) setProblemData(passedProblemData);
       } else {
         if (!problemSlug) return;
         try {
-          setIsLoading(true);
-          const probRes = await axios.get(`http://localhost:5000/api/problems/${problemSlug}`);
+          if (!cancelled) setIsLoading(true);
+          const probRes = await api.get(`/problems/${problemSlug}`);
+          if (cancelled) return;
           activeData = probRes.data?.data || probRes.data;
           setProblemData(activeData);
         } catch (err) {
           console.error("Critical error fetching single-player specifications:", err);
-          setIsLoading(false);
+          if (!cancelled) {
+            setCode(`// Couldn't load this problem — try refreshing.\n`);
+            setIsLoading(false);
+          }
           return;
         }
       }
@@ -39,22 +51,22 @@ function CodeEditor({ problemSlug, isBattleMode, problemData: passedProblemData 
       const currentSlug = isBattleMode ? activeData?.slug : problemSlug;
       const cacheKey = `${currentSlug}:${language}`;
       if (editorCache[cacheKey]) {
-        setCode(editorCache[cacheKey]);
-        setIsLoading(false);
+        if (!cancelled) {
+          setCode(editorCache[cacheKey]);
+          setIsLoading(false);
+        }
         return;
       }
 
-      const token = localStorage.getItem("token");
-      if (!isBattleMode && token && currentSlug) {
+      if (!isBattleMode && isAuthenticated && currentSlug) {
         try {
-          const subRes = await axios.get("http://localhost:5000/api/submissions/user/me", {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+          const subRes = await api.get("/submissions/user/me");
+          if (cancelled) return;
           const submissions = subRes.data?.data || subRes.data || [];
           const passedRecord = submissions.find(
-            (sub) => 
-              (sub.problem?.slug === currentSlug || sub.problem?._id === activeData?._id) && 
-              sub.verdict === "Accepted" && 
+            (sub) =>
+              (sub.problem?.slug === currentSlug || sub.problem?._id === activeData?._id) &&
+              sub.verdict === "Accepted" &&
               sub.language === language
           );
 
@@ -64,9 +76,12 @@ function CodeEditor({ problemSlug, isBattleMode, problemData: passedProblemData 
             return;
           }
         } catch (subErr) {
+          if (cancelled) return;
           console.warn("Could not parse user history logs, running clean fallback configurations.", subErr);
         }
       }
+
+      if (cancelled) return;
 
       const matchingTemplate = activeData?.starterCode?.find((item) => item.language === language);
       if (matchingTemplate && matchingTemplate.code) {
@@ -78,7 +93,11 @@ function CodeEditor({ problemSlug, isBattleMode, problemData: passedProblemData 
     };
 
     syncProblemAndCode();
-  }, [problemSlug, isBattleMode, passedProblemData, language]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [problemSlug, isBattleMode, passedProblemData, language, isAuthenticated]);
 
   const handleLanguageChange = (e) => {
     const selectedLanguage = e.target.value;

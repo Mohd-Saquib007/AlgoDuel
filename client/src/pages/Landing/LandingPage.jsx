@@ -5,7 +5,7 @@ import CTA from "../../components/landing/CTA/CTA";
 
 function LandingPage() {
   return (
-    <div className="space-y-20 bg-[#1E1E1E] text-white overflow-hidden pb-12">
+    <div className="bg-[#0A0A0A] text-[#EDEDED] overflow-hidden">
       <Hero />
       <Features />
       <HowItWorks />

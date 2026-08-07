@@ -1,25 +1,28 @@
 import { ArrowLeft, Play, RotateCcw, Upload } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useContext, useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import ExecutionContext from "../../context/ExecutionContext";
 import { submitSolution } from "../../api/submission";
-import axios from "axios";
-import socket from "../../services/socket"; // Import your centralized frontend socket
+import api from "../../api/axios";
+import { useBattleSocket } from "../../context/SocketContext";
+import { useAuth } from "../../context/AuthContext";
 
 function EditorHeader({ problemSlug, isBattleMode, roomId }) {
   const { run, loading, code, language, reset } = useContext(ExecutionContext);
   const [sampleTestCase, setSampleTestCase] = useState("");
   const navigate = useNavigate();
-  
-  const localUser = JSON.parse(localStorage.getItem("user") || "{}");
-  const currentUserId = localUser._id || localUser.id;
+  const { socket } = useBattleSocket();
+  const { isAuthenticated } = useAuth();
 
   // Dynamically sync and hold the active sample test case from MongoDB Atlas
   useEffect(() => {
+    let cancelled = false;
     const fetchSample = async () => {
       if (!problemSlug) return;
       try {
-        const res = await axios.get(`http://localhost:5000/api/problems/${problemSlug}`);
+        const res = await api.get(`/problems/${problemSlug}`);
+        if (cancelled) return;
         const problemData = res.data?.data || res.data;
         if (problemData) {
           if (problemData.examples && problemData.examples.length > 0) {
@@ -33,6 +36,9 @@ function EditorHeader({ problemSlug, isBattleMode, roomId }) {
       }
     };
     fetchSample();
+    return () => {
+      cancelled = true;
+    };
   }, [problemSlug]);
 
   const handleRun = async () => {
@@ -40,19 +46,18 @@ function EditorHeader({ problemSlug, isBattleMode, roomId }) {
       console.log("🚀 Dispatching run wrapper with dynamic stdin:", sampleTestCase);
       await run({ stdin: sampleTestCase, problemSlug });
     } catch (err) {
-      alert("Execution failed: " + (err.response?.data?.message || err.message));
+      toast.error("Execution failed: " + (err.response?.data?.message || err.message));
     }
   };
 
   const handleSubmit = async () => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      alert("You need to be logged in to submit.");
+    if (!isAuthenticated) {
+      toast.error("You need to be logged in to submit.");
       return;
     }
 
     try {
-      const res = await submitSolution(token, {
+      const res = await submitSolution({
         problemId: problemSlug,
         language,
         sourceCode: code,
@@ -63,19 +68,23 @@ function EditorHeader({ problemSlug, isBattleMode, roomId }) {
         
         if (isBattleMode && verdict === "Accepted") {
           // 🟢 MULTIPLAYER INTERCEPT GATE: Tell the socket orchestra this room has a clear winner
+          // (the server identifies the submitter from the authenticated socket, not this payload)
           socket.emit("submit_success", {
             roomId,
-            userId: currentUserId,
             runtime: res.time || res.run?.time || "74 ms",
             memory: res.memory || res.run?.memory || "14.8 MB"
           });
         } else {
-          // 🔵 STANDARD SINGLE-PLAYER POPUP: Default practice view alert
-          alert("Submission result: " + (verdict || JSON.stringify(res)));
+          // 🔵 STANDARD SINGLE-PLAYER POPUP: Default practice view notification
+          if (verdict === "Accepted") {
+            toast.success(`Accepted! ${verdict}`);
+          } else {
+            toast.error(`Submission result: ${verdict || "Unknown"}`);
+          }
         }
       }
     } catch (err) {
-      alert("Submit failed: " + (err.response?.data?.message || err.message));
+      toast.error("Submit failed: " + (err.response?.data?.message || err.message));
     }
   };
 

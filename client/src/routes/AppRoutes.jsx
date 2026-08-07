@@ -1,7 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 // Execution Provider
-import ExecutionContext, { ExecutionProvider } from "../context/ExecutionContext";
+import { ExecutionProvider } from "../context/ExecutionContext";
 
 // Pages
 import LandingPage from "../pages/Landing/LandingPage";
@@ -16,6 +17,7 @@ import BattleQueue from "../pages/Battle/BattleQueue";
 import BattleFound from "../pages/Battle/BattleFound";
 import BattleRoom from "../pages/Battle/BattleRoom";
 import BattleResult from "../pages/Battle/BattleResult";
+import SpectateBattle from "../pages/Battle/SpectateBattle";
 import ProfilePage from "../pages/Profile/Profile";
 import Leaderboard from "../pages/Leaderboard/Leaderboard";
 import Contests from "../pages/Contest/Contests";
@@ -36,7 +38,8 @@ const MainLayout = ({ children }) => (
 );
 
 function AppRoutes() {
-  const isLoggedIn = !!localStorage.getItem("token");
+  const { isAuthenticated, loading } = useAuth();
+  const isLoggedIn = !loading && isAuthenticated;
 
   return (
     <BrowserRouter>
@@ -45,12 +48,12 @@ function AppRoutes() {
         <Route 
           path="/" 
           element={
-            <div className="flex min-h-screen flex-col bg-[#1E1E1E]">
+            <div className="flex min-h-screen flex-col bg-[#0A0A0A]">
               <Navbar />
               <main className="flex-1 pt-20"><LandingPage /></main>
               <Footer />
             </div>
-          } 
+          }
         />
         
         <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
@@ -78,14 +81,15 @@ function AppRoutes() {
         />
         
         <Route path="/battle/result" element={<ProtectedRoute><MainLayout><BattleResult /></MainLayout></ProtectedRoute>} />
+        <Route path="/battle/spectate/:roomId" element={<ProtectedRoute><MainLayout><SpectateBattle /></MainLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><MainLayout><ProfilePage /></MainLayout></ProtectedRoute>} />
         <Route path="/leaderboard" element={<ProtectedRoute><MainLayout><Leaderboard /></MainLayout></ProtectedRoute>} />
         <Route path="/contests" element={<ProtectedRoute><MainLayout><Contests /></MainLayout></ProtectedRoute>} />
-        <Route path="/contests/details" element={<ProtectedRoute><MainLayout><ContestDetails /></MainLayout></ProtectedRoute>} />
+        <Route path="/contests/:slug" element={<ProtectedRoute><MainLayout><ContestDetails /></MainLayout></ProtectedRoute>} />
 
         {/* WORKSPACE ROUTES */}
         <Route path="/workspace/:problemSlug" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
-        <Route path="/contests/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
+        <Route path="/contests/:slug/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

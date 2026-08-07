@@ -24,7 +24,7 @@ function BattleHeader({
   return (
     <header className="h-16 bg-[#141414]/90 border-b border-white/10 backdrop-blur-md px-6 flex items-center justify-between text-white relative z-40 select-none">
       {/* Left: You Status */}
-      <div className="flex items-center gap-4 min-w-[240px]">
+      <div className="flex items-center gap-4 min-w-240px">
         <div className="h-10 w-10 rounded-xl bg-[#A3FF12]/10 border border-[#A3FF12]/30 flex items-center justify-center font-black text-[#A3FF12]">
           YOU
         </div>
@@ -60,7 +60,7 @@ function BattleHeader({
 
       {/* Right: Opponent Status */}
       <div className="flex items-center gap-6">
-        <div className="flex items-center gap-4 min-w-[240px] justify-end text-right">
+        <div className="flex items-center gap-4 min-w-240px justify-end text-right">
           <div className="space-y-1">
             <div className="flex items-center justify-end gap-2">
               <span className="text-[10px] font-mono text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded">

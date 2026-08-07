@@ -23,7 +23,7 @@ function SolvedProblems({ user }) {
   };
 
   return (
-    <div className="max-h-380px overflow-y-auto pr-1 space-y-3 custom-scrollbar">
+    <div className="max-h-[380px] overflow-y-auto pr-1 space-y-3 custom-scrollbar">
       {user.solvedProblems && user.solvedProblems.length > 0 ? (
         user.solvedProblems.map((problem, index) => (
           <div

@@ -59,4 +59,8 @@ const submissionSchema = new mongoose.Schema(
     }
 );
 
+// Powers both "my submission history for this problem" (diff viewer) and
+// "did this user solve this problem" (editorial gate) lookups.
+submissionSchema.index({ user: 1, problem: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Submission", submissionSchema);

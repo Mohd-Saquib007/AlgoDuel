@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import axios from "axios";
+import api from "../../api/axios";
 import SearchFilter from "../../components/problems/SearchFilter";
 import ProblemCard from "../../components/problems/ProblemCard";
 import { ShieldCheck, Zap, Flame } from "lucide-react";
@@ -14,7 +14,7 @@ function Problems() {
   useEffect(() => {
     const fetchProblems = async () => {
       try {
-        const res = await axios.get("http://localhost:5000/api/problems");
+        const res = await api.get("/problems");
         if (res.data && res.data.problems) {
           setProblems(res.data.problems);
         } else if (res.data && res.data.data) {
@@ -72,7 +72,7 @@ function Problems() {
       <div className="mx-auto max-w-7xl">
         
         {/* Banner Section Header */}
-        <div className="relative overflow-hidden rounded-3xl border border-white/5 bg-gradient-to-br' from-[#252526] to-[#141414] p-8 md:p-12 shadow-2xl">
+        <div className="relative overflow-hidden rounded-3xl border border-white/5 bg-gradient-to-br from-[#252526] to-[#141414] p-8 md:p-12 shadow-2xl">
           <div className="relative z-10 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#A3FF12]/10 px-3 py-1 text-xs font-semibold text-[#A3FF12] uppercase tracking-wider">
               <Flame size={12} /> Live Coding Arena
