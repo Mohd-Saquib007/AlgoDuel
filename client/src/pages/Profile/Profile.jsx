@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
 import { Swords, Code, History } from "lucide-react";
 
 import ProfileHeader from "../../components/profile/ProfileHeader";
 import ProfileStats from "../../components/profile/ProfileStats";
 import PerformanceOverview from "../../components/profile/PerformanceOverview";
 import Achievements from "../../components/profile/Achievements";
+import { getProfile } from "../../api/user";
 
 function ProfilePage() {
   const [user, setUser] = useState(null);
@@ -16,25 +16,16 @@ function ProfilePage() {
   useEffect(() => {
     const fetchProfileData = async () => {
       try {
-        const token = localStorage.getItem("token");
-        if (!token) {
-          setErrorMsg("No active session found. Please log in to view your profile.");
-          setLoading(false);
-          return;
-        }
+        const data = await getProfile();
 
-        const response = await axios.get("http://localhost:5000/api/users/profile", {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        if (response.data && response.data.user) {
-          setUser(response.data.user);
+        if (data && data.user) {
+          setUser(data.user);
         } else {
           setErrorMsg("Failed to parse authorized user details.");
         }
       } catch (err) {
         console.error("Error fetching user profile:", err);
-        setErrorMsg(err.response?.data?.message || "Unauthorized access hook structure block.");
+        setErrorMsg(err.response?.data?.message || "No active session found. Please log in to view your profile.");
       } finally {
         setLoading(false);
       }
@@ -109,7 +100,7 @@ function ProfilePage() {
             <ProfileStats user={finalNormalizedUser} />
 
             {/* Micro Tab Controls Dashboard Section */}
-            <div className="rounded-2xl border border-white/5 bg-[#141414] shadow-xl flex flex-col flex-1 min-h-400px">
+            <div className="rounded-2xl border border-white/5 bg-[#141414] shadow-xl flex flex-col flex-1 min-h-[400px]">
               <div className="flex border-b border-white/5 bg-[#1a1a1a] rounded-t-2xl overflow-hidden">
                 <button 
                   onClick={() => setActiveTab("submissions")}
@@ -130,7 +121,7 @@ function ProfilePage() {
               </div>
 
               {/* Dynamic Content Streams Panel Wrapped inside FIXED DIMENSION SCROLL CONTAINERS */}
-              <div className="p-4 flex-1 max-h-420px overflow-y-auto custom-scrollbar">
+              <div className="p-4 flex-1 max-h-[420px] overflow-y-auto custom-scrollbar">
                 {activeTab === "submissions" ? (
                   solvedHistory.length > 0 ? (
                     <div className="space-y-2.5">

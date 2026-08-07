@@ -5,18 +5,18 @@ import { Bell, Code2, Menu, X } from "lucide-react";
 import Button from "../ui/Button";
 import Container from "./Container";
 import ProfileMenu from "./ProfileMenu";
+import { useAuth } from "../../context/AuthContext";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const { isAuthenticated, logout } = useAuth();
 
-  // Dynamic authentication state
-  const isLoggedIn = !!localStorage.getItem("token");
+  const isLoggedIn = isAuthenticated;
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    await logout();
     setMenuOpen(false);
     navigate("/login");
   };
@@ -38,7 +38,7 @@ function Navbar() {
 
   const authLinks = [
     { name: "Problems", path: "/problems" },
-    { name: "Battles", path: "/battles" },
+    { name: "Battles", path: "/battle" },
     { name: "Contests", path: "/contests" },
     { name: "Leaderboard", path: "/leaderboard" },
   ];
@@ -99,7 +99,7 @@ function Navbar() {
                   <Button className="font-bold">Start Battle</Button>
                 </Link>
 
-                <button className="relative rounded-xl p-2.5 text-gray-400 transition hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5">
+                <button aria-label="Notifications" className="relative rounded-xl p-2.5 text-gray-400 transition hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50">
                   <Bell size={20} />
                   <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#1E1E1E]"></span>
                 </button>
@@ -112,7 +112,9 @@ function Navbar() {
           {/* Mobile Menu Toggle Button */}
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="text-white md:hidden p-2 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            className="text-white md:hidden p-2 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50"
           >
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>

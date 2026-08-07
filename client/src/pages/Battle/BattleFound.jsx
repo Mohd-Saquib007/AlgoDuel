@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Swords } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 function BattleFound() {
   const [countdown, setCountdown] = useState(10);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const roomData = JSON.parse(sessionStorage.getItem("activeMatchRoom") || "{}");
-  const localUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const localUser = user || {};
 
   const currentUserId = String(localUser._id || localUser.id || "");
 

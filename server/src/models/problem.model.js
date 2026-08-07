@@ -75,6 +75,11 @@ const problemSchema = new mongoose.Schema(
         starterCode: [starterCodeSchema],
 
         referenceSolutions: [referenceSolutionSchema],
+
+        harnessConfig: {
+            type: Object,
+            default: null
+        },
     },
     {
         timestamps: true
