@@ -18,15 +18,39 @@ const userSchema = new mongoose.Schema(
             lowercase: true
         },
 
+        // Not required for OAuth-created accounts — they authenticate via
+        // Google/GitHub and never set a local password.
         password: {
             type: String,
-            required: true,
+            required: function () {
+                return !this.googleId && !this.githubId;
+            },
             minlength: 6
+        },
+
+        googleId: {
+            type: String,
+            default: null,
+            index: true,
+            sparse: true
+        },
+
+        githubId: {
+            type: String,
+            default: null,
+            index: true,
+            sparse: true
         },
 
         profilePicture: {
             type: String,
             default: ""
+        },
+
+        role: {
+            type: String,
+            enum: ["user", "admin"],
+            default: "user"
         },
 
         // --- NEW METRICS INTEGRATED FOR DYNAMIC PROFILES ---
@@ -45,14 +69,22 @@ const userSchema = new mongoose.Schema(
             default: 1200
         },
 
-        highestRating: { 
-            type: Number, 
-            default: 1200 
+        highestRating: {
+            type: Number,
+            default: 1200
         },
 
-        globalRank: { 
-            type: Number, 
-            default: 0 
+        globalRank: {
+            type: Number,
+            default: 0
+        },
+
+        // Signed rating change from the user's most recently settled battle
+        // (e.g. +18, -9) — shown as a "recent form" indicator on the
+        // leaderboard/profile, separate from the absolute `rating` value.
+        lastRatingChange: {
+            type: Number,
+            default: 0
         },
 
         contestsPlayed: { 
@@ -110,10 +142,14 @@ const userSchema = new mongoose.Schema(
     }
 );
 
+// Matches the leaderboard's sort exactly so that query can use an index
+// instead of an in-memory sort/full collection scan as the user base grows.
+userSchema.index({ rating: -1, problemsSolved: -1, username: 1 });
+
 // --- PRE-EXISTING AUTHENTICATION LOOPS (PRESERVED) ---
 
 userSchema.pre("save", async function () {
-    if (!this.isModified("password")) {
+    if (!this.isModified("password") || !this.password) {
         return;
     }
 
@@ -121,6 +157,8 @@ userSchema.pre("save", async function () {
 });
 
 userSchema.methods.comparePassword = async function(password){
+    // OAuth-only accounts have no local password to compare against.
+    if (!this.password) return false;
     return await bcrypt.compare(password, this.password);
 };
 

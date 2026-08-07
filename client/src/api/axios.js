@@ -13,15 +13,10 @@ const api = axios.create({
     headers: {
         "Content-Type": "application/json",
     },
+    // Auth is an httpOnly cookie set by the server — the browser attaches it
+    // automatically on same-site/allowed-origin requests, no manual token
+    // handling needed here.
     withCredentials: true,
-});
-
-api.interceptors.request.use((config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
 });
 
 export default api;

@@ -1,5 +1,16 @@
 const User = require("../models/user.model");
 const { validationResult } = require("express-validator");
+const { cookieOptions } = require("../utils/authCookie");
+
+function publicUser(user) {
+    return {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        rating: user.rating,
+        role: user.role,
+    };
+}
 
 exports.register = async (req, res) => {
 
@@ -39,21 +50,13 @@ exports.register = async (req, res) => {
         });
 
         const token = user.generateToken();
+        res.cookie("token", token, cookieOptions());
 
         res.status(201).json({
 
             message: "User Registered Successfully",
 
-            token,
-
-            user: {
-
-                id: user._id,
-                username: user.username,
-                email: user.email,
-                rating: user.rating
-
-            }
+            user: publicUser(user)
 
         });
 
@@ -71,9 +74,6 @@ exports.register = async (req, res) => {
 exports.login = async (req, res) => {
 
     try {
-
-        console.log("Headers:", req.headers);
-        console.log("Body:", req.body);
 
         const { email, password } = req.body;
 
@@ -98,21 +98,13 @@ exports.login = async (req, res) => {
         }
 
         const token = user.generateToken();
+        res.cookie("token", token, cookieOptions());
 
         res.json({
 
             message: "Login Successful",
 
-            token,
-
-            user: {
-
-                id: user._id,
-                username: user.username,
-                email: user.email,
-                rating: user.rating
-
-            }
+            user: publicUser(user)
 
         });
 
@@ -126,4 +118,18 @@ exports.login = async (req, res) => {
 
     }
 
+};
+
+// GET /api/auth/me — the client's single source of truth for "am I logged in,
+// and as whom." req.user is populated by the auth middleware from the
+// httpOnly cookie, so there's nothing else to verify here.
+exports.me = async (req, res) => {
+    res.json({
+        user: publicUser(req.user)
+    });
+};
+
+exports.logout = async (req, res) => {
+    res.clearCookie("token", cookieOptions());
+    res.json({ message: "Logged out" });
 };

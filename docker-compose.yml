@@ -1,0 +1,14 @@
+name: algoduel
+
+services:
+  redis:
+    image: redis:alpine
+    container_name: algoduel-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    volumes:
+      - algoduel-redis-data:/data
+
+volumes:
+  algoduel-redis-data:

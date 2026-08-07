@@ -7,9 +7,11 @@ import CodeEditor from "../../components/workspace/CodeEditor";
 import ConsolePanel from "../../components/workspace/ConsolePanel";
 import EditorHeader from "../../components/workspace/EditorHeader";
 import { useBattleSocket } from "../../context/SocketContext";
+import { useAuth } from "../../context/AuthContext";
 
 function BattleRoom() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   // Safely extract context values
   const battleSocketContext = useBattleSocket();
@@ -30,16 +32,8 @@ function BattleRoom() {
     }
   }, [currentBattleRoom]);
 
-  // 2. Safe User Profile Parsing
-  const localUser = useMemo(() => {
-    try {
-      const raw = localStorage.getItem("user");
-      if (!raw || raw === "undefined") return {};
-      return JSON.parse(raw);
-    } catch {
-      return {};
-    }
-  }, []);
+  // 2. Current user, from the auth context (populated from the session cookie)
+  const localUser = user || {};
 
   // 3. Strict User Identity Matching
   const currentUserId = String(localUser._id || localUser.id || "");
@@ -72,6 +66,20 @@ function BattleRoom() {
   const [showExitModal, setShowExitModal] = useState(false);
 
   const workspaceRef = useRef(null);
+  const cancelForfeitRef = useRef(null);
+
+  // Focus the safe default action when the forfeit dialog opens, and let
+  // Escape dismiss it like any other modal.
+  useEffect(() => {
+    if (!showExitModal) return;
+    cancelForfeitRef.current?.focus();
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setShowExitModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showExitModal]);
 
   // Real-Time Clock Interval Loop
   useEffect(() => {
@@ -119,8 +127,9 @@ function BattleRoom() {
     };
 
     const handleMatchEnded = (endPayload) => {
-      const winnerIdStr = String(endPayload.winnerId);
-      const myFinalVerdict = currentUserId === winnerIdStr ? "Victory" : "Defeat";
+      const myFinalVerdict = endPayload.verdict === "Draw"
+        ? "Draw"
+        : currentUserId === String(endPayload.winnerId) ? "Victory" : "Defeat";
 
       sessionStorage.setItem(
         "battleOutcomeSummary",
@@ -255,7 +264,7 @@ function BattleRoom() {
               isDragging ? "bg-[#A3FF12]" : "bg-white/5 hover:bg-[#A3FF12]/40"
             }`}
           >
-            <div className="absolute inset-x-0 mx-auto h-2px w-12 bg-white/20 rounded pointer-events-none" />
+            <div className="absolute inset-x-0 mx-auto h-[2px] w-12 bg-white/20 rounded pointer-events-none" />
           </div>
 
           {/* Console */}
@@ -270,14 +279,23 @@ function BattleRoom() {
 
       {/* Surrender Confirmation Modal */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#141414] p-8 text-center shadow-2xl space-y-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-150"
+          onClick={() => setShowExitModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forfeit-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-white/10 bg-[#141414] p-8 text-center shadow-2xl space-y-6"
+          >
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-500/10 text-red-400 border border-red-500/20">
               <AlertTriangle size={32} />
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-2xl font-black uppercase tracking-tight text-white">
+              <h3 id="forfeit-dialog-title" className="text-2xl font-black uppercase tracking-tight text-white">
                 Forfeit Battle Engagement?
               </h3>
               <p className="text-xs text-gray-400 leading-relaxed max-w-xs mx-auto">
@@ -287,8 +305,9 @@ function BattleRoom() {
 
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
+                ref={cancelForfeitRef}
                 onClick={() => setShowExitModal(false)}
-                className="rounded-xl border border-white/10 bg-[#1E1E1E] py-3.5 text-xs font-bold text-white transition hover:bg-white/10 uppercase tracking-wider"
+                className="rounded-xl border border-white/10 bg-[#1E1E1E] py-3.5 text-xs font-bold text-white transition hover:bg-white/10 uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50"
               >
                 Return To Duel
               </button>

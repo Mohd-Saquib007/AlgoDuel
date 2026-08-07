@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
 import { BookOpen, Swords, Trophy } from "lucide-react";
 import StatCard from "../../components/dashboard/StatCard";
 import QuickActionCard from "../../components/dashboard/QuickActionCard";
 import DailyChallengeCard from "../../components/dashboard/DailyChallengeCard";
+import { getProfile } from "../../api/user";
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -29,17 +29,10 @@ function Dashboard() {
   useEffect(() => {
     const fetchDashboardMetrics = async () => {
       try {
-        const token = localStorage.getItem("token");
-        if (!token) return;
+        const data = await getProfile();
 
-        const response = await axios.get("http://localhost:5000/api/users/profile", {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (response.data && response.data.user) {
-          setProfileData(response.data.user);
-          // Sync changes back to local auth state cache storage dynamically
-          localStorage.setItem("user", JSON.stringify(response.data.user));
+        if (data && data.user) {
+          setProfileData(data.user);
         }
       } catch (err) {
         console.error("Dashboard profile metrics sync failure:", err);

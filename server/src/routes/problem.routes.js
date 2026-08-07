@@ -3,15 +3,21 @@ const express = require("express");
 const router = express.Router();
 
 const problemController = require("../controllers/problem.controller");
+const { auth, optionalAuth } = require("../middleware/auth.middleware");
+const adminOnly = require("../middleware/admin.middleware");
+const validate = require("../middleware/validate.middleware");
+const { createProblemValidator, updateProblemValidator } = require("../validators/problem.validator");
 
-router.post("/", problemController.createProblem);
+router.post("/", auth, adminOnly, createProblemValidator, validate, problemController.createProblem);
 
-router.get("/", problemController.getAllProblems);
+router.get("/", optionalAuth, problemController.getAllProblems);
 
-router.get("/:slug", problemController.getProblem);
+router.get("/:slug/editorial", auth, problemController.getEditorial);
 
-router.put("/:id", problemController.updateProblem);
+router.get("/:slug", optionalAuth, problemController.getProblem);
 
-router.delete("/:id", problemController.deleteProblem);
+router.put("/:id", auth, adminOnly, updateProblemValidator, validate, problemController.updateProblem);
+
+router.delete("/:id", auth, adminOnly, problemController.deleteProblem);
 
 module.exports = router;

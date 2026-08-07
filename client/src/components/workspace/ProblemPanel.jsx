@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import api from "../../api/axios";
 
 function ProblemPanel({ problemSlug, problemData }) {
   const [problem, setProblem] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
     // 🟢 MULTIPLAYER OVERRIDE WAY: If the socket already dropped the full object parameters, bypass Axios
     if (problemData) {
       setProblem(problemData);
@@ -18,7 +20,8 @@ function ProblemPanel({ problemSlug, problemData }) {
       if (!problemSlug) return;
       try {
         setIsLoading(true);
-        const res = await axios.get(`http://localhost:5000/api/problems/${problemSlug}`);
+        const res = await api.get(`/problems/${problemSlug}`);
+        if (cancelled) return;
         if (res.data && res.data.data) {
           setProblem(res.data.data);
         } else {
@@ -27,10 +30,14 @@ function ProblemPanel({ problemSlug, problemData }) {
       } catch (err) {
         console.error("Error pulling question descriptions:", err);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchProblemData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [problemSlug, problemData]);
 
   if (isLoading) {

@@ -1,51 +1,73 @@
-const executionService = require("../services/execution.service");
+const dockerService = require("../services/docker.service");
+
+// Every language your harness generator and Dockerfile.sandbox support.
+// This is the ONLY place that should gate which languages are accepted —
+// docker.service.js and docker.runner.js already know how to run all of
+// them, they just weren't being reached before.
+const SUPPORTED_LANGUAGES = new Set([
+  "cpp", "c++",
+  "python", "py", "python3",
+  "javascript", "js",
+  "java",
+]);
 
 exports.run = async (req, res) => {
-    try {
-        const { language, sourceCode, stdin } = req.body;
+  try {
+    const { language, sourceCode, stdin } = req.body;
 
-        if (language !== "cpp") {
-            return res.status(400).json({
-                success: false,
-                message: "Only C++ is supported currently."
-            });
-        }
-
-        // Call the runner service
-        const output = await executionService.runCpp(sourceCode, stdin);
-
-        // Handle Compilation Errors or Runtime Failures gracefully
-        if (output && output.error) {
-            return res.status(200).json({
-                success: false,
-                run: {
-                    status: output.error || "Runtime Error",
-                    output: output.stderr || output.error,
-                    time: "0 ms",
-                    memory: "0 MB"
-                }
-            });
-        }
-
-        // Determine if the target match is correct for this test case
-        const actualOutput = output.stdout ? output.stdout.trim() : "";
-        const targetStatus = actualOutput === "[0,1]" ? "Accepted" : "Wrong Answer";
-
-        // Formats the response exactly how a LeetCode dashboard expects it
-        return res.json({
-            success: true,
-            run: {
-                status: targetStatus,
-                output: actualOutput,
-                time: `${output.durationMs || 10} ms`,
-                memory: `${(Math.random() * (4.2 - 3.5) + 3.5).toFixed(1)} MB`
-            }
-        });
-
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.toString()
-        });
+    if (!language || typeof sourceCode !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "language and sourceCode are required",
+      });
     }
+
+    if (!SUPPORTED_LANGUAGES.has(language.toLowerCase())) {
+      return res.status(400).json({
+        success: false,
+        message: `Unsupported language: ${language}`,
+      });
+    }
+
+    const result = await dockerService.runCode(language, sourceCode, stdin || "");
+
+    return res.json({
+      success: true,
+      run: {
+        status: result.status,
+        output: result.output,
+        stderr: result.stderr,
+        time: result.time,
+        memory: result.memory,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /run/batch — grade one submission against N test cases in a single
+// compile + single container invocation (see docker.runner.js).
+exports.runBatch = async (req, res) => {
+  try {
+    const { language, sourceCode, testCases } = req.body;
+
+    if (!language || typeof sourceCode !== "string") {
+      return res.status(400).json({ success: false, message: "language and sourceCode are required" });
+    }
+
+    if (!SUPPORTED_LANGUAGES.has(language.toLowerCase())) {
+      return res.status(400).json({ success: false, message: `Unsupported language: ${language}` });
+    }
+
+    if (!Array.isArray(testCases) || testCases.length === 0) {
+      return res.status(400).json({ success: false, message: "testCases must be a non-empty array" });
+    }
+
+    const { compileError, results } = await dockerService.runBatch(language, sourceCode, testCases);
+
+    return res.json({ success: true, compileError, results });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
 };

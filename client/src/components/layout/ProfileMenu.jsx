@@ -7,30 +7,32 @@ import {
   LogOut,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 
 function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const { user: authUser, logout } = useAuth();
 
-  const userJson = localStorage.getItem("user");
-  const user = userJson ? JSON.parse(userJson) : {};
+  const user = authUser || {};
   const username = user.username || "User";
   const email = user.email || "user@example.com";
   const initials = username.slice(0, 2).toUpperCase();
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    await logout();
     setOpen(false);
     navigate("/login");
-    window.location.reload();
   };
 
   return (
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-3 rounded-full border border-white/10 bg-[#252526] px-3 py-2 transition hover:border-[#A3FF12]/50"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={`Account menu for ${username}`}
+        className="flex items-center gap-3 rounded-full border border-white/10 bg-[#252526] px-3 py-2 transition hover:border-[#A3FF12]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50"
       >
         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#A3FF12] font-semibold text-black">
           {initials}

@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Self-hosted (no CDN dependency) — used by the landing page's Terminal
+   Brutalism design. */
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "@fontsource/jetbrains-mono/800.css";
+
+@theme {
+  /* Makes every Tailwind `font-mono` utility resolve to the self-hosted
+     JetBrains Mono — used throughout the landing page's terminal design. */
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 html,
 body,
 #root {
