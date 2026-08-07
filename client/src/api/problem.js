@@ -9,3 +9,8 @@ export const getProblemById = async (id) => {
     const response = await api.get(`/problems/${id}`);
     return response.data;
 };
+
+export const getEditorial = async (slug) => {
+    const response = await api.get(`/problems/${slug}/editorial`);
+    return response.data;
+};

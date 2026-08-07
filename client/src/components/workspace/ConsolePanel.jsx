@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import axios from "axios";
+import api from "../../api/axios";
 import ExecutionContext from "../../context/ExecutionContext";
 
 function ConsolePanel({ problemSlug, isBattleMode, problemData }) {
@@ -9,6 +9,8 @@ function ConsolePanel({ problemSlug, isBattleMode, problemData }) {
   const { result } = useContext(ExecutionContext);
 
   useEffect(() => {
+    let cancelled = false;
+
     // 🟢 MULTIPLAYER WAY: Parse inputs straight out of the socket payload
     if (isBattleMode && problemData) {
       if (problemData.examples && problemData.examples.length > 0) {
@@ -25,7 +27,8 @@ function ConsolePanel({ problemSlug, isBattleMode, problemData }) {
     const fetchSampleTestCase = async () => {
       if (!problemSlug) return;
       try {
-        const res = await axios.get(`http://localhost:5000/api/problems/${problemSlug}`);
+        const res = await api.get(`/problems/${problemSlug}`);
+        if (cancelled) return;
         const data = res.data?.data || res.data;
         if (data) {
           if (data.examples && data.examples.length > 0) {
@@ -41,6 +44,10 @@ function ConsolePanel({ problemSlug, isBattleMode, problemData }) {
       }
     };
     fetchSampleTestCase();
+
+    return () => {
+      cancelled = true;
+    };
   }, [problemSlug, isBattleMode, problemData]);
 
   const runData = result?.run || null;

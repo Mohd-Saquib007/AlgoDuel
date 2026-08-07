@@ -84,7 +84,7 @@ function Workspace() {
               }`}
             >
               {/* FIXED: Standardized bracket spacing value inside arbitrary brackets */}
-              <div className="absolute inset-x-0 mx-auto h-1px w-8 bg-white/20 pointer-events-none" />
+              <div className="absolute inset-x-0 mx-auto h-[1px] w-8 bg-white/20 pointer-events-none" />
             </div>
 
             {/* Lower Section: Resizable Console Panel Container */}

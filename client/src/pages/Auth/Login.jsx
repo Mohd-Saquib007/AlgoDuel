@@ -4,7 +4,8 @@ import { Code2 } from "lucide-react";
 
 import Button from "../../components/ui/Button";
 import Input from "../../components/ui/Input";
-import { login } from "../../api/auth";
+import OAuthButtons from "../../components/auth/OAuthButtons";
+import { useAuth } from "../../context/AuthContext";
 
 function Login() {
   const [formData, setFormData] = useState({
@@ -16,6 +17,7 @@ function Login() {
   const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -40,15 +42,9 @@ function Login() {
 
     setIsLoading(true);
     try {
-      const response = await login({ email, password });
+      await login({ email, password });
 
       setSuccess("Login successful!");
-      if (response?.token) {
-        localStorage.setItem("token", response.token);
-      }
-      if (response?.user) {
-        localStorage.setItem("user", JSON.stringify(response.user));
-      }
 
       setTimeout(() => {
         navigate("/dashboard");
@@ -142,6 +138,10 @@ function Login() {
               {isLoading ? "Logging in..." : "Login"}
             </Button>
           </form>
+
+          <div className="mt-6">
+            <OAuthButtons />
+          </div>
 
           <p className="mt-8 text-center text-gray-400">
             Don't have an account?{" "}

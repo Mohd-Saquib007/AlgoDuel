@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, XCircle, Shield, Globe, Clock } from "lucide-react";
-import socket from "../../services/socket";
+import { useBattleSocket } from "../../context/SocketContext";
+import { useAuth } from "../../context/AuthContext";
 
 const SEARCH_TIMEOUT_LIMIT = 45; // Auto timeout after 45 seconds
 
@@ -10,17 +11,19 @@ function BattleQueue() {
   const [timeoutMessage, setTimeoutMessage] = useState("");
   const navigate = useNavigate();
   const timerRef = useRef(null);
+  const { socket } = useBattleSocket();
+  const { user } = useAuth();
 
-  const localUser = JSON.parse(localStorage.getItem("user") || "{}");
-  const userRating = localUser.rating || 1200;
-  const currentUserId = String(localUser._id || localUser.id || `guest_${socket.id}`);
+  const userRating = user?.rating || 1200;
+  const currentUserId = String(user?.id || user?._id || "");
+  const username = user?.username || "Anonymous Coder";
 
   useEffect(() => {
     if (!socket.connected) socket.connect();
 
     socket.emit("join_queue", {
       userId: currentUserId,
-      username: localUser.username || "Anonymous Coder",
+      username,
       rating: userRating
     });
 
@@ -56,7 +59,7 @@ function BattleQueue() {
       if (timerRef.current) clearInterval(timerRef.current);
       socket.off("match_found", handleMatchFound);
     };
-  }, [navigate, currentUserId, userRating, localUser.username]);
+  }, [navigate, currentUserId, userRating, username, socket]);
 
   const handleCancel = () => {
     if (timerRef.current) clearInterval(timerRef.current);

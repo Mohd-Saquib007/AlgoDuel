@@ -12,16 +12,18 @@ function Input({
   const [showPassword, setShowPassword] = useState(false);
 
   const isPassword = type === "password";
+  const inputId = `field-${name}`;
 
   return (
     <div className="space-y-2">
-      <label className="block text-sm text-gray-300">
+      <label htmlFor={inputId} className="block text-sm text-gray-300">
         {label}
       </label>
 
       <div className="relative">
 
         <input
+          id={inputId}
           name={name}
           type={
             isPassword
@@ -57,7 +59,9 @@ function Input({
             onClick={() =>
               setShowPassword(!showPassword)
             }
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50"
           >
             {showPassword ? (
               <EyeOff size={18} />

@@ -1,81 +1,79 @@
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { io } from "socket.io-client";
 
 const SocketContext = createContext(null);
+
+// Same environment detection as api/axios.js, but pointed at the server's
+// origin rather than the /api prefix — Socket.IO connects at the root.
+const isProduction = typeof window !== "undefined" && !window.location.hostname.includes("localhost");
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ||
+  (isProduction ? "https://algoduel-server.onrender.com" : "http://localhost:5000");
 
 export const SocketProvider = ({ children }) => {
     const [currentBattleRoom, setCurrentBattleRoom] = useState(null);
     const [isSearching, setIsSearching] = useState(false);
     const [isConnected, setIsConnected] = useState(false);
-    const socketRef = useRef(null);
+
+    // Lazy-initialized once and never replaced — every battle-related
+    // component reads/writes through this same shared socket instance.
+    const [socket] = useState(() => io(SOCKET_URL, {
+        autoConnect: true,
+        withCredentials: true,
+        reconnection: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1000,
+    }));
 
     useEffect(() => {
-        // FIXED: Using a mutable ref ensures ONE persistent connection channel across re-renders
-        if (!socketRef.current) {
-            socketRef.current = io("http://localhost:5000", {
-                autoConnect: true,
-                reconnection: true,
-                reconnectionAttempts: 5,
-                reconnectionDelay: 1000,
-            });
-        }
-
-        const socket = socketRef.current;
-
-        socket.on("connect", () => {
-            console.log("⚡ Connected to matchmaking gateway:", socket.id);
-            setIsConnected(true);
-        });
-
-        socket.on("match_found", (roomData) => {
-            console.log("⚔️ Match Verified! Room ID:", roomData.roomId);
+        const handleConnect = () => setIsConnected(true);
+        const handleMatchFound = (roomData) => {
             setIsSearching(false);
             setCurrentBattleRoom(roomData);
-        });
-
-        socket.on("disconnect", (reason) => {
-            console.warn("❌ Socket disconnected:", reason);
+        };
+        const handleDisconnect = (reason) => {
             setIsConnected(false);
-            // If it disconnected unexpectedly while queuing, preserve state to avoid jarring routing kicks
             if (reason === "io server disconnect") {
                 setIsSearching(false);
             }
-        });
+        };
+
+        socket.on("connect", handleConnect);
+        socket.on("match_found", handleMatchFound);
+        socket.on("disconnect", handleDisconnect);
 
         return () => {
-            // Clean up event listeners instead of aggressively shutting down the socket connection stream
-            socket.off("connect");
-            socket.off("match_found");
-            socket.off("disconnect");
+            socket.off("connect", handleConnect);
+            socket.off("match_found", handleMatchFound);
+            socket.off("disconnect", handleDisconnect);
         };
-    }, []);
+    }, [socket]);
 
     const startMatchmaking = (userProfile) => {
-        const socket = socketRef.current;
-        if (!socket || !socket.connected) {
-            console.error("Cannot queue: Socket is not connected.");
-            return;
-        }
+        if (!socket.connected) socket.connect();
         setIsSearching(true);
         setCurrentBattleRoom(null);
         socket.emit("join_queue", userProfile);
     };
 
-    const cancelMatchmaking = () => {
-        const socket = socketRef.current;
-        if (!socket) return;
+    const cancelMatchmaking = (userId) => {
         setIsSearching(false);
-        socket.emit("leave_queue");
+        socket.emit("leave_queue", { userId });
+    };
+
+    const leaveRoom = () => {
+        setCurrentBattleRoom(null);
+        sessionStorage.removeItem("activeMatchRoom");
     };
 
     return (
-        <SocketContext.Provider value={{ 
-            socket: socketRef.current, 
-            isSearching, 
-            currentBattleRoom, 
+        <SocketContext.Provider value={{
+            socket,
+            isSearching,
+            currentBattleRoom,
             isConnected,
-            startMatchmaking, 
-            cancelMatchmaking 
+            startMatchmaking,
+            cancelMatchmaking,
+            leaveRoom,
         }}>
             {children}
         </SocketContext.Provider>

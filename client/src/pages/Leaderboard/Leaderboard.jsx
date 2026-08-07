@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Card from "../../components/ui/Card";
 import { getLeaderboard } from "../../api/user";
+import { useAuth } from "../../context/AuthContext";
 
 const RANK_STYLES = {
   1: {
@@ -90,8 +91,17 @@ function LeaderboardRow({ entry, isCurrentUser }) {
 
       {/* Rating */}
       <div className="col-span-4 text-right sm:col-span-2 sm:text-left">
-        <p className="text-sm font-bold text-[#A3FF12] sm:text-base">
+        <p className="flex items-center justify-end gap-1.5 text-sm font-bold text-[#A3FF12] sm:justify-start sm:text-base">
           {entry.rating}
+          {!!entry.lastRatingChange && (
+            <span
+              className={`text-[10px] font-mono font-bold ${
+                entry.lastRatingChange > 0 ? "text-green-400" : "text-red-400"
+              }`}
+            >
+              {entry.lastRatingChange > 0 ? `+${entry.lastRatingChange}` : entry.lastRatingChange}
+            </span>
+          )}
         </p>
         <p className="text-xs text-gray-500">Rating</p>
       </div>
@@ -122,13 +132,8 @@ function Leaderboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loggedInUsername = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}").username;
-    } catch {
-      return null;
-    }
-  })();
+  const { user } = useAuth();
+  const loggedInUsername = user?.username || null;
 
   const fetchLeaderboard = useCallback(async (page, searchTerm) => {
     setLoading(true);

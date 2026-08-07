@@ -1,98 +1,107 @@
 import { motion } from "framer-motion";
-import { Swords, Trophy, Zap, Terminal, Code2, Users } from "lucide-react";
+import { Swords, Trophy, Terminal, Code2, Users, Zap } from "lucide-react";
 import Container from "../../layout/Container";
+import "../terminal.css";
 
-const featuresList = [
-  { icon: Swords, title: "1v1 Real-Time Duels", description: "Enter active matchmaking queues instantly. Face off against global rivals to solve identical algorithmic nodes simultaneously.", badge: "Live Sync", accent: "from-[#A3FF12]/10 via-transparent to-transparent" },
-  { icon: Terminal, title: "Dynamic Sandbox", description: "Code, compile, and run test-cases cleanly inside an optimized workspace supporting advanced compiler diagnostics.", badge: "Piston Core", accent: "from-cyan-500/5 via-transparent to-transparent" },
-  { icon: Trophy, title: "Ranked Milestones", description: "Climb through specialized Elo competitive tier divisions. Unlock unique profile rank credentials as you scale.", badge: "Elo Matrix", accent: "from-purple-500/5 via-transparent to-transparent" },
-  { icon: Code2, title: "7+ Data Architectures", description: "Native pipeline support for arrays, matrices, pointer chains, level-order binary trees, and cyclic adjacency lists.", badge: "OJ Engine", accent: "from-blue-500/5 via-transparent to-transparent" },
-  { icon: Users, title: "Custom Duel Rooms", description: "Host private contest brackets or direct-invite friends using temporary workspace session access codes.", badge: "Websockets", accent: "from-yellow-500/5 via-transparent to-transparent" },
-  { icon: Zap, title: "Instant Verification", description: "Get lightning-fast sub-millisecond execution feedback from our distributed sandboxed runner framework.", badge: "Ultra Fast", accent: "from-red-500/5 via-transparent to-transparent" }
+const SPECS = [
+  {
+    num: "01",
+    icon: Swords,
+    name: "REAL_TIME_DUELS",
+    flag: "--mode=ranked",
+    description: "Matchmaking pairs you against a live opponent within your Elo band. Same problem, same countdown, first Accepted verdict wins.",
+  },
+  {
+    num: "02",
+    icon: Terminal,
+    name: "SANDBOXED_JUDGE",
+    flag: "--isolate=true",
+    description: "Every submission runs inside a resource-capped container: no network, 128MB memory ceiling, 0.5 CPU. Nothing gets out.",
+  },
+  {
+    num: "03",
+    icon: Trophy,
+    name: "ELO_RATING",
+    flag: "--k-factor=dynamic",
+    description: "Standard expected-score Elo, K-factor tapers as you play more battles. Win, lose, or time out — your number always moves for a reason.",
+  },
+  {
+    num: "04",
+    icon: Code2,
+    name: "MULTI_LANG_RUNTIME",
+    flag: "--lang=cpp,py,js,java",
+    description: "One judge, four runtimes. Write in whichever language you think fastest in — the sandbox and harness adapt to you.",
+  },
+  {
+    num: "05",
+    icon: Users,
+    name: "SPECTATOR_MODE",
+    flag: "--watch=live",
+    description: "Active duels are listed publicly. Drop into any live match as a read-only spectator and watch the race in real time.",
+  },
+  {
+    num: "06",
+    icon: Zap,
+    name: "SERVER_AUTHORITATIVE",
+    flag: "--trust=server",
+    description: "Timers, verdicts, and rating changes are all decided server-side from your authenticated session — never from anything the client claims.",
+  },
 ];
 
 function Features() {
-  const gridVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1, transition: { staggerChildren: 0.1 } }
-  };
-
-  const cardVariants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] } }
-  };
-
   return (
-    <section className="py-24 bg-[#1E1E1E] relative overflow-hidden" id="features">
+    <section className="relative bg-[#0A0A0A] py-24 sm:py-32" id="features">
       <Container>
-        
-        {/* Header revealing via scroll viewport logic */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.6 }}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end border-b border-white/5 pb-12"
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.5 }}
+          className="border-b border-white/10 pb-8"
         >
-          <div className="lg:col-span-7 space-y-4">
-            <span className="text-xs font-black tracking-widest text-[#A3FF12] uppercase bg-[#A3FF12]/10 px-3 py-1 rounded-md">
-              Platform Capabilities
-            </span>
-            <h2 className="font-['Sora'] text-4xl font-black tracking-tight sm:text-5xl uppercase text-white leading-none">
-              ENGINEERED FOR <br />
-              <span className="text-[#A3FF12]">COMPETITION</span>
-            </h2>
-          </div>
-          <div className="lg:col-span-5">
-            <p className="text-sm sm:text-base text-gray-500 leading-relaxed font-medium">
-              AlgoDuel combines a fast compiler sandbox execution runner with micro-interactive metrics dashboards to create an elite real-time coding platform.
-            </p>
-          </div>
+          <p className="font-mono text-[11px] uppercase tracking-widest text-[#5c6a5f]">
+            man algoduel — SECTION 1: CAPABILITIES
+          </p>
+          <h2 className="mt-3 font-mono text-3xl font-black uppercase tracking-tight text-[#EDEDED] sm:text-4xl">
+            System Specification
+          </h2>
         </motion.div>
 
-        {/* Feature Staggered Reveal Cards Grid */}
-        <motion.div 
-          variants={gridVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-          className="mt-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-        >
-          {featuresList.map((feat) => {
-            const Icon = feat.icon;
+        <div className="mt-2 divide-y divide-white/5 border-white/5">
+          {SPECS.map((spec, i) => {
+            const Icon = spec.icon;
             return (
               <motion.div
-                key={feat.title}
-                variants={cardVariants}
-                whileHover={{ y: -6, transition: { duration: 0.2 } }}
-                className="relative overflow-hidden rounded-2xl border border-white/5 bg-[#141414] p-8 transition-all duration-300 hover:border-white/10 group shadow-xl"
+                key={spec.name}
+                initial={{ opacity: 0, x: -12 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, margin: "-60px" }}
+                transition={{ duration: 0.4, delay: (i % 3) * 0.06 }}
+                className="group grid grid-cols-[auto_1fr] gap-4 py-6 sm:grid-cols-[3rem_auto_1fr] sm:gap-6 sm:py-7"
               >
-                <div className={`absolute inset-0 bg-gradient-to-br' ${feat.accent} opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none`} />
+                <span className="hidden font-mono text-xs text-[#5c6a5f] sm:block sm:pt-1">
+                  {spec.num}
+                </span>
 
-                <div className="relative z-10 space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#1E1E1E] border border-white/5 group-hover:border-[#A3FF12]/20 transition-all duration-300">
-                      <Icon size={20} className="text-gray-500 group-hover:text-[#A3FF12] transition-colors duration-300" />
-                    </div>
-                    <span className="text-[9px] font-black tracking-widest uppercase text-gray-600 bg-white/5 px-2.5 py-1 rounded-md group-hover:text-white transition-colors duration-300">
-                      {feat.badge}
-                    </span>
-                  </div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-white/10 bg-white/0.02 text-[#5c6a5f] transition-colors duration-300 group-hover:border-[#A3FF12]/40 group-hover:text-[#A3FF12]">
+                  <Icon size={18} />
+                </div>
 
-                  <div className="space-y-2">
-                    <h3 className="text-lg font-bold text-white tracking-tight group-hover:text-[#A3FF12] transition-colors duration-200">
-                      {feat.title}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 className="font-mono text-sm font-bold tracking-tight text-[#EDEDED]">
+                      {spec.name}
                     </h3>
-                    <p className="text-sm text-gray-500 leading-relaxed font-medium">
-                      {feat.description}
-                    </p>
+                    <span className="font-mono text-[11px] text-[#A3FF12]/70">{spec.flag}</span>
                   </div>
+                  <p className="mt-2 max-w-2xl font-mono text-[13px] leading-relaxed text-[#9aa39c]">
+                    {spec.description}
+                  </p>
                 </div>
               </motion.div>
             );
           })}
-        </motion.div>
-
+        </div>
       </Container>
     </section>
   );

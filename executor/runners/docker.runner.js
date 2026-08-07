@@ -1,0 +1,179 @@
+const { exec } = require("child_process");
+const fs = require("fs/promises");
+const path = require("path");
+const { v4: uuidv4 } = require("uuid");
+
+const PER_TEST_TIMEOUT_SEC = 5;
+const TIMEOUT_EXIT_CODE = 124; // coreutils/busybox `timeout` uses this on kill
+
+const LANGUAGE_CONFIG = {
+  cpp: { fileName: "Main.cpp", compileCmd: "g++ -O2 Main.cpp -o Main.out", runCmd: "./Main.out" },
+  python: { fileName: "script.py", compileCmd: null, runCmd: "python3 script.py" },
+  javascript: { fileName: "script.js", compileCmd: null, runCmd: "node script.js" },
+  // Java requires the public class name to match the filename exactly, so
+  // this only works if the generated harness's public class is literally
+  // named Main (server/src/utils/harnessGenerator.js's generateJavaHarness
+  // already wraps everything in `public class Main`).
+  java: { fileName: "Main.java", compileCmd: "javac Main.java", runCmd: "java Main" },
+};
+
+function resolveLanguage(language) {
+  const key = String(language || "").toLowerCase();
+  if (key === "cpp" || key === "c++") return LANGUAGE_CONFIG.cpp;
+  if (key === "python" || key === "py" || key === "python3") return LANGUAGE_CONFIG.python;
+  if (key === "javascript" || key === "js") return LANGUAGE_CONFIG.javascript;
+  if (key === "java") return LANGUAGE_CONFIG.java;
+  throw new Error(`Unsupported language: ${language}`);
+}
+
+async function cleanup(hostDir) {
+  await fs.rm(hostDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch((cleanupErr) => {
+    console.error(`Failed to clean up sandbox dir ${hostDir}:`, cleanupErr);
+  });
+}
+
+function buildDockerRunArgs(containerName, hostDir) {
+  return [
+    `docker run --rm`,
+    `--name ${containerName}`,
+    `--network none`,
+    `--memory=128m`,
+    `--cpus=0.5`,
+    `--pids-limit=64`,
+    `-v ${JSON.stringify(`${hostDir}:/sandbox`)}`,
+    `-w /sandbox`,
+    `algoduel-sandbox:latest`,
+  ];
+}
+
+// A Node `exec(..., {timeout})` only SIGTERMs the `docker` CLI client — the
+// container itself keeps running server-side in the Docker Engine unless we
+// explicitly kill it by name. Always attempt this on a timeout; it's a
+// no-op (ignored error) if the container already exited on its own.
+function killContainer(containerName) {
+  exec(`docker kill ${containerName}`, () => {});
+}
+
+// --- Single ad-hoc execution (the "Run" button — one arbitrary stdin) ---
+const executeInSandbox = async (language, sourceCode, stdin = "") => {
+  const config = resolveLanguage(language);
+  const id = uuidv4();
+  const hostDir = path.join(__dirname, "..", "temp", id);
+  const containerName = `algoduel-run-${id}`;
+  await fs.mkdir(hostDir, { recursive: true });
+
+  await fs.writeFile(path.join(hostDir, config.fileName), sourceCode, "utf8");
+  await fs.writeFile(path.join(hostDir, "input.txt"), stdin, "utf8");
+
+  const dockerCmd = [
+    ...buildDockerRunArgs(containerName, hostDir),
+    `bash -lc ${JSON.stringify(`${config.compileCmd ? config.compileCmd + " && " : ""}${config.runCmd} < input.txt`)}`,
+  ].join(" ");
+
+  return new Promise((resolve) => {
+    const startTime = process.hrtime();
+    exec(dockerCmd, { timeout: 10000, maxBuffer: 5 * 1024 * 1024 }, async (error, stdout, stderr) => {
+      const diff = process.hrtime(startTime);
+      const durationMs = ((diff[0] * 1e9 + diff[1]) / 1e6).toFixed(0);
+
+      if (error?.killed) killContainer(containerName);
+      await cleanup(hostDir);
+
+      if (error) {
+        if (error.killed) {
+          return resolve({ error: "Time Limit Exceeded", stdout: "", stderr: "Timeout", durationMs });
+        }
+        return resolve({ error: "Runtime/Compile Error", stdout: "", stderr: stderr || error.message, durationMs });
+      }
+
+      resolve({ error: null, stdout: stdout.trim(), stderr: stderr.trim(), durationMs });
+    });
+  });
+};
+
+// --- Batched execution (grading a submission against N test cases) ---
+// Compiles the source ONCE, then runs it against every test case's stdin
+// inside that SAME container invocation — the fix for the old approach of
+// spinning up a fresh container and recompiling from cold per test case.
+const executeBatchInSandbox = async (language, sourceCode, testCases) => {
+  const config = resolveLanguage(language);
+  const id = uuidv4();
+  const hostDir = path.join(__dirname, "..", "temp", id);
+  const containerName = `algoduel-batch-${id}`;
+  const inputsDir = path.join(hostDir, "inputs");
+  const outputsDir = path.join(hostDir, "outputs");
+
+  await fs.mkdir(inputsDir, { recursive: true });
+  await fs.mkdir(outputsDir, { recursive: true });
+
+  await fs.writeFile(path.join(hostDir, config.fileName), sourceCode, "utf8");
+  await Promise.all(
+    testCases.map((tc, i) => fs.writeFile(path.join(inputsDir, `${i}.txt`), tc.stdin ?? "", "utf8"))
+  );
+
+  const driverLines = [
+    "#!/bin/bash",
+    config.compileCmd ? `${config.compileCmd} > compile.log 2>&1` : null,
+    config.compileCmd ? `if [ $? -ne 0 ]; then echo __COMPILE_FAILED__; exit 1; fi` : null,
+    `for f in inputs/*.txt; do`,
+    `  base=$(basename "$f" .txt)`,
+    `  timeout ${PER_TEST_TIMEOUT_SEC}s ${config.runCmd} < "$f" > "outputs/$base.out" 2> "outputs/$base.err"`,
+    `  echo $? > "outputs/$base.status"`,
+    `done`,
+  ].filter(Boolean).join("\n");
+
+  await fs.writeFile(path.join(hostDir, "run.sh"), driverLines, "utf8");
+
+  const dockerCmd = [...buildDockerRunArgs(containerName, hostDir), `bash run.sh`].join(" ");
+
+  // Generous but bounded: compile time + per-test budget, capped so a
+  // pathological batch can't hang the request thread indefinitely.
+  const hardTimeoutMs = Math.min(60000, 10000 + testCases.length * (PER_TEST_TIMEOUT_SEC * 1000 + 500));
+
+  const { stdout: containerStdout } = await new Promise((resolve) => {
+    exec(dockerCmd, { timeout: hardTimeoutMs, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error?.killed) killContainer(containerName);
+      resolve({ error, stdout: stdout || "", stderr: stderr || "" });
+    });
+  });
+
+  let compileError = null;
+  if (containerStdout.includes("__COMPILE_FAILED__")) {
+    compileError = await fs.readFile(path.join(hostDir, "compile.log"), "utf8").catch(() => "Compilation failed.");
+  }
+
+  let results = [];
+  if (!compileError) {
+    results = await Promise.all(
+      testCases.map(async (tc, i) => {
+        const [stdout, stderr, statusRaw] = await Promise.all([
+          fs.readFile(path.join(outputsDir, `${i}.out`), "utf8").catch(() => ""),
+          fs.readFile(path.join(outputsDir, `${i}.err`), "utf8").catch(() => ""),
+          fs.readFile(path.join(outputsDir, `${i}.status`), "utf8").catch(() => ""),
+        ]);
+
+        const exitCode = parseInt(statusRaw.trim(), 10);
+        const timedOut = exitCode === TIMEOUT_EXIT_CODE;
+        const ran = !Number.isNaN(exitCode);
+
+        let status = "Executed";
+        if (!ran) status = "Runtime Error"; // container-level timeout hit before this test even ran
+        else if (timedOut) status = "Time Limit Exceeded";
+        else if (exitCode !== 0) status = "Runtime Error";
+
+        return {
+          id: tc.id ?? i,
+          status,
+          output: stdout.trim(),
+          stderr: stderr.trim(),
+        };
+      })
+    );
+  }
+
+  await cleanup(hostDir);
+
+  return { compileError, results };
+};
+
+module.exports = { executeInSandbox, executeBatchInSandbox };

@@ -4,7 +4,8 @@ import { Code2 } from "lucide-react";
 
 import Button from "../../components/ui/Button";
 import Input from "../../components/ui/Input";
-import { register } from "../../api/auth";
+import OAuthButtons from "../../components/auth/OAuthButtons";
+import { useAuth } from "../../context/AuthContext";
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -19,6 +20,7 @@ function Register() {
   const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const { register } = useAuth();
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -53,7 +55,7 @@ function Register() {
 
     setIsLoading(true);
     try {
-      const response = await register({
+      await register({
         fullName,
         username,
         email,
@@ -61,12 +63,6 @@ function Register() {
       });
 
       setSuccess("Account created successfully!");
-      if (response?.token) {
-        localStorage.setItem("token", response.token);
-      }
-      if (response?.user) {
-        localStorage.setItem("user", JSON.stringify(response.user));
-      }
 
       setTimeout(() => {
         navigate("/dashboard");
@@ -175,6 +171,10 @@ function Register() {
               {isLoading ? "Creating Account..." : "Create Account"}
             </Button>
           </form>
+
+          <div className="mt-6">
+            <OAuthButtons />
+          </div>
 
           <p className="mt-8 text-center text-gray-400">
             Already have an account?{" "}
