@@ -412,7 +412,12 @@ async function checkAndMatchPlayers(io) {
     if (s1) s1.join(roomId);
     if (s2) s2.join(roomId);
 
-    io.to(roomId).emit("match_found", roomPayload);
+    // scheduleTimeoutSweep just attached a live Timeout handle to this same
+    // object (it mutates the activeRooms entry in place) — that handle is
+    // circular internally and can't cross the Socket.IO/Redis wire, so strip
+    // it before broadcasting instead of emitting the raw room reference.
+    const { timeoutHandle, ...clientPayload } = roomPayload;
+    io.to(roomId).emit("match_found", clientPayload);
     console.log(`[MATCH ENGINE] Room '${roomId}' started: ${player1.username} VS ${player2.username}`);
   } catch (err) {
     console.error("Failure initialising room vectors:", err.message);

@@ -9,7 +9,7 @@ const User = require("../models/user.model");
 module.exports = async (socket, next) => {
     try {
         const rawCookie = socket.handshake.headers?.cookie;
-        const token = rawCookie ? cookie.parse(rawCookie).token : null;
+        const token = rawCookie ? cookie.parseCookie(rawCookie).token : null;
 
         if (!token) {
             return next(new Error("Authentication token missing"));
