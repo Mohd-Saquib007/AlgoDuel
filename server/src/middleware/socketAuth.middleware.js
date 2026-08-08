@@ -24,6 +24,10 @@ module.exports = async (socket, next) => {
             return next(new Error("User not found"));
         }
 
+        if (user.banned) {
+            return next(new Error("This account has been suspended."));
+        }
+
         // socket.data is the Socket.IO-blessed place for per-connection
         // state; every handler trusts this over anything the client sends.
         socket.data.user = user;

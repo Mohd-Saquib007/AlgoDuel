@@ -33,7 +33,12 @@ exports.runCode = async (language, sourceCode, stdin = "") => {
     status,
     output: output.trim(),
     stderr: stderrOutput.trim(),
-    time: `${durationMs} ms`,
+    // Real elapsed wall-clock time measured inside the sandbox — "N/A" (not
+    // a fabricated number) when the process was killed before it could
+    // report (e.g. a timeout). Memory isn't measured at all (no reliable
+    // tool for it is available in the Alpine sandbox image) — always
+    // honestly "N/A" rather than a made-up figure.
+    time: durationMs != null ? `${durationMs} ms` : "N/A",
     memory: "N/A",
   };
 };
@@ -57,6 +62,14 @@ exports.runBatch = async (language, sourceCode, testCases) => {
     return { compileError, results: [] };
   }
 
+  // Submission-level runtime is the peak across every test that actually
+  // reported a real duration — the standard judge convention (worst
+  // observed cost, not an average or just-the-first-test number). Memory
+  // isn't measured (no reliable tool for it in the Alpine sandbox image) —
+  // always honestly "N/A" rather than a made-up figure.
+  const measuredDurations = results.map((r) => r.durationMs).filter((v) => v != null);
+  const peakDurationMs = measuredDurations.length ? Math.max(...measuredDurations) : null;
+
   return {
     compileError: null,
     results: results.map((r) => ({
@@ -64,6 +77,12 @@ exports.runBatch = async (language, sourceCode, testCases) => {
       status: r.status,
       output: r.output,
       stderr: r.stderr,
+      time: r.durationMs != null ? `${r.durationMs} ms` : "N/A",
+      memory: "N/A",
     })),
+    summary: {
+      time: peakDurationMs != null ? `${peakDurationMs} ms` : "N/A",
+      memory: "N/A",
+    },
   };
 };

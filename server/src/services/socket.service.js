@@ -2,6 +2,8 @@ const Problem = require("../models/problem.model");
 const User = require("../models/user.model");
 const Submission = require("../models/submission.model");
 const Tournament = require("../models/tournament.model");
+const PlagiarismFlag = require("../models/plagiarismFlag.model");
+const Match = require("../models/match.model");
 const { calculateEloRatings } = require("../utils/elo");
 const { checkPlagiarism } = require("../utils/plagiarism");
 const socketAuthMiddleware = require("../middleware/socketAuth.middleware");
@@ -9,6 +11,7 @@ const roomStore = require("./roomStore");
 const { invalidatePage1 } = require("./leaderboardCache");
 const arenaStore = require("./arenaStore");
 const arenaService = require("./arena.service");
+const { notifyUser } = require("./notification.service");
 
 const MATCH_DURATION_SECONDS = 900;
 const DISCONNECT_GRACE_MS = 45 * 1000;
@@ -61,6 +64,37 @@ function formatDuration(startTime) {
   return `${minutes}m ${seconds}s`;
 }
 
+// Persists one row per settled duel (win/loss or draw) so a user's real
+// battle history can be queried later — never blocks/throws into callers.
+async function recordMatch(room, { winner, loser, isDraw, ratingChange, reason }) {
+  try {
+    const players = isDraw
+      ? [room.player1, room.player2].map((p) => ({
+          user: p.userId,
+          username: p.username,
+          verdict: "Draw",
+          ratingChange: ratingChange ? -ratingChange : 0,
+        }))
+      : [
+          { user: winner.userId, username: winner.username, verdict: "Victory", ratingChange: ratingChange || 0 },
+          { user: loser.userId, username: loser.username, verdict: "Defeat", ratingChange: ratingChange ? -ratingChange : 0 },
+        ];
+
+    await Match.create({
+      roomId: room.roomId,
+      context: room.tournamentId ? "tournament" : "battle",
+      tournament: room.tournamentId || null,
+      problem: room.problem?._id,
+      problemTitle: room.problem?.title,
+      players,
+      reason,
+      duration: formatDuration(room.startTime),
+    });
+  } catch (err) {
+    console.error("Failed to record match history:", err.message);
+  }
+}
+
 async function runPlagiarismCheck(room, winner, loser) {
   try {
     const problemId = room.problem?._id;
@@ -78,6 +112,18 @@ async function runPlagiarismCheck(room, winner, loser) {
         `[ANTI-CHEAT] Possible plagiarism in room ${room.roomId}: ` +
         `${winner.username} vs ${loser.username} (similarity=${similarity.toFixed(2)})`
       );
+      // Human review queue (/admin/plagiarism) — this never auto-penalizes
+      // anyone, it just gets a flagged pair in front of an admin.
+      await PlagiarismFlag.create({
+        problem: problemId,
+        submissionA: winnerSub._id,
+        submissionB: loserSub._id,
+        userA: winner.userId,
+        userB: loser.userId,
+        similarity,
+        context: room.tournamentId ? "tournament" : "battle",
+        roomId: room.roomId,
+      });
     }
   } catch (err) {
     console.error("Plagiarism check failed:", err.message);
@@ -89,6 +135,58 @@ async function settleMatch(io, roomId, room, { winner, loser, reason, runtime, m
   activeRooms.delete(roomId);
   clearRoomTimers(room);
   roomStore.deleteRoom(roomId);
+
+  // Tournament matches never touch the global Elo ladder — only the
+  // tournament's own score/streak. Handled entirely separately and returns
+  // before the global-rating code below, which stays untouched for
+  // standalone duels.
+  if (room.tournamentId) {
+    arenaService.recordMatchResult(room.tournamentId, {
+      winnerId: winner.userId,
+      loserId: loser.userId,
+      isDraw: false,
+    });
+
+    io.to(roomId).emit("match_ended", {
+      roomId,
+      tournamentId: room.tournamentId,
+      winnerId: winner.userId,
+      winnerName: winner.username,
+      loserId: loser.userId,
+      loserName: loser.username,
+      duration: formatDuration(room.startTime),
+      reason,
+    });
+    console.log(`[TOURNAMENT] Match '${roomId}' settled (${reason}). Winner: ${winner.username}`);
+
+    io.to(`arena_${room.tournamentId}`).emit(
+      "leaderboard_updated",
+      arenaService.getLeaderboardSnapshot(room.tournamentId, { limit: 20 })
+    );
+
+    const arenaLink = room.tournamentSlug ? `/tournaments/${room.tournamentSlug}/arena` : "/tournaments";
+    notifyUser(io, winner.userId, {
+      type: "tournament_match_result",
+      title: `You beat ${loser.username}!`,
+      message: reason === "forfeit" ? `${loser.username} forfeited the match.` : "Nice solve — back in the pool for your next opponent.",
+      link: arenaLink,
+    });
+    notifyUser(io, loser.userId, {
+      type: "tournament_match_result",
+      title: `${winner.username} won this round`,
+      message: reason === "forfeit" ? "You forfeited — no hard feelings, you're back in the pool." : "Better luck on the next pairing.",
+      link: arenaLink,
+    });
+
+    if (reason === "submit") {
+      runPlagiarismCheck(room, winner, loser);
+    }
+
+    recordMatch(room, { winner, loser, isDraw: false, ratingChange: 0, reason });
+
+    await attemptTournamentPairing(io, room.tournamentId); // re-pair the two freed players
+    return;
+  }
 
   let ratingChange = 18; // sane fallback if the DB update below fails
   let winnerNewRating = winner.rating || 1200;
@@ -139,8 +237,8 @@ async function settleMatch(io, roomId, room, { winner, loser, reason, runtime, m
     winnerName: winner.username,
     loserId: loser.userId,
     loserName: loser.username,
-    runtime: runtime || (reason === "submit" ? "97 ms" : "N/A"),
-    memory: memory || (reason === "submit" ? "15.2 MB" : "N/A"),
+    runtime: runtime || "N/A",
+    memory: memory || "N/A",
     duration: formatDuration(room.startTime),
     ratingChange,
     winnerNewRating,
@@ -151,9 +249,24 @@ async function settleMatch(io, roomId, room, { winner, loser, reason, runtime, m
   io.to(roomId).emit("match_ended", matchEndPayload);
   console.log(`[BATTLE] Room '${roomId}' settled (${reason}). Winner: ${winner.username}`);
 
+  notifyUser(io, winner.userId, {
+    type: "battle_result",
+    title: `Victory vs ${loser.username}!`,
+    message: `+${ratingChange} rating (now ${winnerNewRating}).`,
+    link: "/battle/result",
+  });
+  notifyUser(io, loser.userId, {
+    type: "battle_result",
+    title: `Defeat vs ${winner.username}`,
+    message: `-${ratingChange} rating (now ${loserNewRating}).`,
+    link: "/battle/result",
+  });
+
   if (reason === "submit") {
     runPlagiarismCheck(room, winner, loser);
   }
+
+  recordMatch(room, { winner, loser, isDraw: false, ratingChange, reason });
 }
 
 async function settleDraw(io, roomId) {
@@ -162,6 +275,44 @@ async function settleDraw(io, roomId) {
   activeRooms.delete(roomId);
   clearRoomTimers(room);
   roomStore.deleteRoom(roomId);
+
+  if (room.tournamentId) {
+    arenaService.recordMatchResult(room.tournamentId, {
+      winnerId: room.player1.userId,
+      loserId: room.player2.userId,
+      isDraw: true,
+    });
+
+    io.to(roomId).emit("match_ended", {
+      roomId,
+      tournamentId: room.tournamentId,
+      verdict: "Draw",
+      winnerId: null,
+      duration: formatDuration(room.startTime),
+      reason: "timeout",
+    });
+    console.log(`[TOURNAMENT] Match '${roomId}' timed out — settled as a draw.`);
+
+    io.to(`arena_${room.tournamentId}`).emit(
+      "leaderboard_updated",
+      arenaService.getLeaderboardSnapshot(room.tournamentId, { limit: 20 })
+    );
+
+    const drawArenaLink = room.tournamentSlug ? `/tournaments/${room.tournamentSlug}/arena` : "/tournaments";
+    for (const p of [room.player1, room.player2]) {
+      notifyUser(io, p.userId, {
+        type: "tournament_match_result",
+        title: "Match timed out — drawn",
+        message: "Neither player finished in time. Back in the pool for your next opponent.",
+        link: drawArenaLink,
+      });
+    }
+
+    recordMatch(room, { isDraw: true, ratingChange: 0, reason: "timeout" });
+
+    await attemptTournamentPairing(io, room.tournamentId);
+    return;
+  }
 
   try {
     const [p1Doc, p2Doc] = await Promise.all([
@@ -191,6 +342,17 @@ async function settleDraw(io, roomId) {
     reason: "timeout",
   });
   console.log(`[BATTLE] Room '${roomId}' timed out — settled as a draw.`);
+
+  for (const p of [room.player1, room.player2]) {
+    notifyUser(io, p.userId, {
+      type: "battle_result",
+      title: "Match timed out — drawn",
+      message: `-${DRAW_RATING_PENALTY} rating.`,
+      link: "/battle/result",
+    });
+  }
+
+  recordMatch(room, { isDraw: true, ratingChange: DRAW_RATING_PENALTY, reason: "timeout" });
 }
 
 function scheduleTimeoutSweep(io, roomId, delayMs) {
@@ -205,12 +367,50 @@ const initSocketManager = (io, app) => {
 
   io.use(socketAuthMiddleware);
 
-  // Rehydrate any rooms that were mid-match when the process last exited.
-  roomStore.loadAllRooms().then((rooms) => {
+  // arena.service.js can't broadcast itself (finalizeArena fires from a
+  // setTimeout or from inside recordMatchResult, neither with access to
+  // `io`) — this is the one place that actually owns `io`, so it's the
+  // subscriber that turns "a tournament finished" into a client-visible event.
+  arenaService.arenaEvents.on("finalized", ({ tournamentId, slug, standings }) => {
+    io.to(`arena_${tournamentId}`).emit("arena_ended", { standings });
+    console.log(`[TOURNAMENT] Tournament ${tournamentId} finalized — ${standings.length} participant(s) ranked.`);
+
+    const link = slug ? `/tournaments/${slug}` : "/tournaments";
+    for (const row of standings) {
+      notifyUser(io, row.userId, {
+        type: "tournament_ended",
+        title: `Tournament finished — you placed #${row.rank}`,
+        message: `Final score: ${row.score} pts (${row.wins}W-${row.draws}D-${row.losses}L).`,
+        link,
+      });
+    }
+  });
+
+  // Rehydrate rooms and arenas together, THEN reconcile — a tournament
+  // participant marked 'in_match' whose room failed to rehydrate (crash,
+  // Redis TTL expiry) would otherwise be stranded out of the pairing pool
+  // forever, so reconcileParticipantRooms needs both loads to have finished
+  // first.
+  Promise.all([roomStore.loadAllRooms(), arenaStore.loadAllArenas()]).then(([rooms, arenas]) => {
+    // Arenas hydrate FIRST — an already-expired tournament room settles as
+    // part of the room loop below and needs arenaService.recordMatchResult
+    // to already be able to find its arena, not silently drop the result.
+    for (const arena of arenas) {
+      arenaService.hydrateArena(arena);
+    }
+    if (arenas.length) {
+      console.log(`[ARENA] Rehydrated ${arenas.length} in-flight tournament(s) from Redis`);
+    }
+
     const now = Date.now();
     for (const room of rooms) {
       activeRooms.set(room.roomId, room);
-      const remainingMs = MATCH_DURATION_SECONDS * 1000 - (now - room.startTime);
+      // Tournament matches use a per-tournament matchDurationSeconds instead
+      // of the fixed 900s standalone-duel duration.
+      const durationMs = room.tournamentId
+        ? (arenaService.activeArenas.get(room.tournamentId)?.matchDurationSeconds ?? MATCH_DURATION_SECONDS) * 1000
+        : MATCH_DURATION_SECONDS * 1000;
+      const remainingMs = durationMs - (now - room.startTime);
       if (remainingMs <= 0) {
         settleDraw(io, room.roomId);
       } else {
@@ -220,23 +420,18 @@ const initSocketManager = (io, app) => {
     if (rooms.length) {
       console.log(`[BATTLE] Rehydrated ${rooms.length} in-flight room(s) from Redis`);
     }
-  });
 
-  // Rehydrate any Arena Tournaments that were live when the process last
-  // exited — hydrateArena reschedules each arena's end-sweep (or finalizes
-  // it immediately if the window already closed while the server was down).
-  arenaStore.loadAllArenas().then((arenas) => {
-    for (const arena of arenas) {
-      arenaService.hydrateArena(arena);
-    }
-    if (arenas.length) {
-      console.log(`[ARENA] Rehydrated ${arenas.length} in-flight tournament(s) from Redis`);
-    }
+    arenaService.reconcileParticipantRooms(activeRooms);
   });
 
   io.on("connection", (socket) => {
     const authedUser = socket.data.user;
     const authedUserId = String(authedUser._id);
+
+    // Every one of this user's connections (multiple tabs, reconnects) joins
+    // the same per-user room — notifyUser() broadcasts here so "am I online"
+    // doesn't need any bookkeeping beyond what socket.io already does.
+    socket.join(`user_${authedUserId}`);
 
     // --- REJOIN AN ACTIVE ROOM ON RELOAD/RECONNECT ---
     socket.on("reconnect_to_room", ({ roomId }) => {
@@ -274,7 +469,7 @@ const initSocketManager = (io, app) => {
       });
     });
 
-    // --- JOIN A LIVE ARENA TOURNAMENT ROOM ---
+    // --- JOIN A LIVE ARENA TOURNAMENT: enters the continuous-matchmaking pool ---
     socket.on("join_arena", async ({ tournamentId }) => {
       if (!tournamentId) return;
 
@@ -285,17 +480,35 @@ const initSocketManager = (io, app) => {
         // from Mongo rather than assuming activeArenas already has it.
         let arena = arenaService.activeArenas.get(String(tournamentId));
         if (!arena) {
-          const tournamentDoc = await Tournament.findById(tournamentId)
-            .populate("problems.problem", "difficulty");
+          const tournamentDoc = await Tournament.findById(tournamentId);
           arena = tournamentDoc ? arenaService.getOrCreateArena(tournamentDoc) : null;
         }
 
         if (!arena) return socket.emit("arena_sync_error", { message: "Tournament not live" });
 
         socket.join(`arena_${tournamentId}`);
-        arenaService.joinArena(tournamentId, authedUser);
+        const participant = arenaService.joinArena(tournamentId, authedUser, socket.id);
 
-        socket.emit("arena_sync", arenaService.getLeaderboardSnapshot(tournamentId, { limit: 20 }));
+        // If this socket is (re)connecting mid-match — e.g. a page refresh —
+        // it needs to rejoin the room's socket.io channel directly, since
+        // pairing already happened on a possibly-stale socketId. Tells the
+        // client its own live status so it can render the right view
+        // without a second round trip.
+        let myRoom = null;
+        if (participant?.status === "in_match" && participant.currentRoomId && activeRooms.has(participant.currentRoomId)) {
+          socket.join(participant.currentRoomId);
+          const { timeoutHandle, ...roomForClient } = activeRooms.get(participant.currentRoomId);
+          myRoom = roomForClient;
+        }
+
+        socket.emit("arena_sync", {
+          ...arenaService.getLeaderboardSnapshot(tournamentId, { limit: 20 }),
+          myStatus: participant?.status || "idle",
+          myRoom,
+        });
+
+        // Attempt to pair this newly-idle (or re-idled) participant right away.
+        await attemptTournamentPairing(io, tournamentId);
       } catch (err) {
         console.error("[ARENA] join_arena failed:", err.message);
         socket.emit("arena_sync_error", { message: "Failed to join tournament" });
@@ -395,26 +608,55 @@ const initSocketManager = (io, app) => {
 
         break; // a user can only be mid-battle in one room at a time
       }
+
+      // Also drop them from any tournament idle pools they're sitting in.
+      // Unlike the mid-battle loop above, this does NOT break after the
+      // first hit — a user can be idle in several tournaments at once
+      // (idle is just "on the arena page waiting," not a room invariant).
+      for (const [tournamentId, arena] of arenaService.activeArenas.entries()) {
+        const participant = arena.participants.get(authedUserId);
+        if (participant && participant.status === "idle") {
+          arenaService.markAway(tournamentId, authedUserId);
+        }
+      }
     });
   });
 };
 
+// Rating-band matchmaking: prefer the closest-rated available opponent
+// within RATING_BAND_BASE Elo, and widen that band the longer a pair has
+// been waiting so nobody gets stuck queued forever. This is what the client
+// displays as "Delta Range ±100 Elo" — keep both in sync if either changes.
+const RATING_BAND_BASE = 100;
+const RATING_BAND_EXPAND_PER_SEC = 15;
+
 async function checkAndMatchPlayers(io) {
   if (matchmakingQueue.length < 2) return;
 
+  const now = Date.now();
   let player1 = null;
   let player2 = null;
+  let bestGap = Infinity;
 
-  // Search queue specifically for 2 DISTINCT user IDs
+  // Scan every distinct-user pair and pick the closest-rated one that's
+  // within the (wait-time-expanded) band — not just the first pair found.
   for (let i = 0; i < matchmakingQueue.length; i++) {
     for (let j = i + 1; j < matchmakingQueue.length; j++) {
-      if (matchmakingQueue[i].userId !== matchmakingQueue[j].userId) {
-        player1 = matchmakingQueue[i];
-        player2 = matchmakingQueue[j];
-        break;
+      const a = matchmakingQueue[i];
+      const b = matchmakingQueue[j];
+      if (a.userId === b.userId) continue;
+
+      const gap = Math.abs((a.rating || 1200) - (b.rating || 1200));
+      const waitedMs = Math.min(now - a.joinedAt, now - b.joinedAt);
+      const band = RATING_BAND_BASE + (waitedMs / 1000) * RATING_BAND_EXPAND_PER_SEC;
+      if (gap > band) continue;
+
+      if (gap < bestGap) {
+        bestGap = gap;
+        player1 = a;
+        player2 = b;
       }
     }
-    if (player1 && player2) break;
   }
 
   if (!player1 || !player2) return;
@@ -470,6 +712,88 @@ async function checkAndMatchPlayers(io) {
   } catch (err) {
     console.error("Failure initialising room vectors:", err.message);
     matchmakingQueue.push(player1, player2);
+  }
+}
+
+// --- ARENA TOURNAMENT: continuous re-pairing loop ---
+// Sequential (not Promise.all) on purpose — at the expected scale of a
+// coding-platform tournament (tens of concurrent players, not thousands)
+// this isn't a hot path, and sequencing avoids any subtlety from starting
+// several rooms for the same tournament concurrently.
+async function attemptTournamentPairing(io, tournamentId) {
+  const pairs = arenaService.pickPairs(tournamentId); // sync — locks both players per pair
+  for (const [userIdA, userIdB] of pairs) {
+    await startTournamentMatch(io, tournamentId, userIdA, userIdB);
+  }
+}
+
+async function startTournamentMatch(io, tournamentId, userIdA, userIdB) {
+  const arena = arenaService.activeArenas.get(String(tournamentId));
+  if (!arena) return;
+
+  const participantA = arena.participants.get(userIdA);
+  const participantB = arena.participants.get(userIdB);
+  if (!participantA || !participantB) {
+    arenaService.releasePairing(tournamentId, userIdA, userIdB);
+    return;
+  }
+
+  try {
+    let problemForClients;
+
+    if (arena.problemPool.length) {
+      const pool = await Problem.find({ _id: { $in: arena.problemPool } }).lean();
+      if (!pool.length) throw new Error("Tournament's problem pool has no resolvable problems");
+      const { referenceSolutions, ...rest } = pool[Math.floor(Math.random() * pool.length)];
+      problemForClients = rest;
+    } else {
+      const randomProblems = await Problem.aggregate([{ $sample: { size: 1 } }]);
+      if (!randomProblems.length) throw new Error("No problems available in database");
+      const { referenceSolutions, ...rest } = randomProblems[0];
+      problemForClients = rest;
+    }
+
+    const roomId = `troom_${tournamentId}_${userIdA}_${userIdB}_${Date.now()}`;
+
+    const roomPayload = {
+      roomId,
+      tournamentId: String(tournamentId),
+      tournamentSlug: arena.slug,
+      problem: problemForClients,
+      startTime: Date.now(),
+      player1: {
+        socketId: participantA.socketId,
+        userId: userIdA,
+        username: participantA.username,
+        rating: participantA.tournamentRating,
+        passedCases: 0,
+      },
+      player2: {
+        socketId: participantB.socketId,
+        userId: userIdB,
+        username: participantB.username,
+        rating: participantB.tournamentRating,
+        passedCases: 0,
+      },
+    };
+
+    activeRooms.set(roomId, roomPayload);
+    arenaService.incrementActiveMatchCount(tournamentId);
+    scheduleTimeoutSweep(io, roomId, arena.matchDurationSeconds * 1000);
+    roomStore.saveRoom(roomPayload);
+    arenaService.setCurrentRoom(tournamentId, userIdA, userIdB, roomId);
+
+    const s1 = io.sockets.sockets.get(participantA.socketId);
+    const s2 = io.sockets.sockets.get(participantB.socketId);
+    if (s1) s1.join(roomId);
+    if (s2) s2.join(roomId);
+
+    const { timeoutHandle, ...clientPayload } = roomPayload;
+    io.to(roomId).emit("tournament_match_found", clientPayload);
+    console.log(`[TOURNAMENT] Match '${roomId}' started: ${participantA.username} VS ${participantB.username}`);
+  } catch (err) {
+    console.error(`[TOURNAMENT] Failed to start match for tournament ${tournamentId}:`, err.message);
+    arenaService.releasePairing(tournamentId, userIdA, userIdB);
   }
 }
 

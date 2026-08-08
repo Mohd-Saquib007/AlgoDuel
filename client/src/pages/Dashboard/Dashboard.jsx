@@ -106,11 +106,11 @@ function Dashboard() {
               buttonText="Find Opponent"
               onClick={() => navigate("/battle")}
             />
-            <QuickActionCard 
-              icon={Trophy} 
-              title="Create Contest" 
-              description="Spin custom lobby codes to challenge friends or coordinate private groups."
-              buttonText="Create Contest"
+            <QuickActionCard
+              icon={Trophy}
+              title="Contests"
+              description="Browse live and upcoming contests, and jump into one before it starts."
+              buttonText="View Contests"
               onClick={() => navigate("/contests")}
             />
           </div>

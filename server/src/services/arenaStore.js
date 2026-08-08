@@ -12,10 +12,10 @@ function keyFor(tournamentId) {
     return `${ARENA_KEY_PREFIX}${tournamentId}`;
 }
 
-// JSON.stringify silently turns a Map/Set into "{}" — both must be
-// explicitly converted to plain arrays before persisting, and reconstructed
-// on load. This is the one place a live tournament's progress can silently
-// vanish if the conversion is missed.
+// JSON.stringify silently turns a Map into "{}" — it must be explicitly
+// converted to a plain array before persisting, and reconstructed on load.
+// This is the one place a live tournament's progress can silently vanish if
+// the conversion is missed.
 function toSerializable(arena) {
     const { endSweepTimer, participants, ...rest } = arena;
     return {
@@ -23,7 +23,6 @@ function toSerializable(arena) {
         participants: Array.from(participants.entries()).map(([userId, p]) => ({
             userId,
             ...p,
-            solvedProblemIds: Array.from(p.solvedProblemIds),
         })),
     };
 }
@@ -31,10 +30,7 @@ function toSerializable(arena) {
 function fromSerializable(raw) {
     const { participants, ...rest } = raw;
     const participantsMap = new Map(
-        (participants || []).map(({ userId, solvedProblemIds, ...p }) => [
-            userId,
-            { ...p, solvedProblemIds: new Set(solvedProblemIds || []) },
-        ])
+        (participants || []).map(({ userId, ...p }) => [userId, p])
     );
     return { ...rest, participants: participantsMap };
 }

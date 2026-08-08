@@ -6,12 +6,14 @@ import ProfileStats from "../../components/profile/ProfileStats";
 import PerformanceOverview from "../../components/profile/PerformanceOverview";
 import Achievements from "../../components/profile/Achievements";
 import { getProfile } from "../../api/user";
+import { getMyBattleHistory } from "../../api/battle";
 
 function ProfilePage() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [activeTab, setActiveTab] = useState("submissions");
+  const [battleHistory, setBattleHistory] = useState([]);
 
   useEffect(() => {
     const fetchProfileData = async () => {
@@ -31,6 +33,10 @@ function ProfilePage() {
       }
     };
     fetchProfileData();
+
+    getMyBattleHistory(20)
+      .then((res) => setBattleHistory(res.data || []))
+      .catch(() => {});
   }, []);
 
   if (loading) {
@@ -80,7 +86,6 @@ function ProfilePage() {
     battleWins: user.battleWins || 0,
     globalRank: user.globalRank || 0,
     contestsPlayed: user.contestsPlayed || 0,
-    battleHistory: user.battleHistory || [] // Enforce array bounds fallback
   };
 
   return (
@@ -143,22 +148,27 @@ function ProfilePage() {
                     <div className="text-center py-12 text-xs text-gray-600 font-medium">No verified practice history records mapped.</div>
                   )
                 ) : (
-                  finalNormalizedUser.battleHistory.length > 0 ? (
+                  battleHistory.length > 0 ? (
                     <div className="space-y-2.5">
-                      {finalNormalizedUser.battleHistory.map((battle, idx) => {
+                      {battleHistory.map((battle) => {
                         const win = battle.verdict === "Victory";
+                        const draw = battle.verdict === "Draw";
                         return (
-                          <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-[#1E1E1E]/40">
+                          <div key={battle._id} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-[#1E1E1E]/40">
                             <div>
-                              <h4 className="text-xs font-bold text-gray-200">vs {battle.opponent || "Rival Coder"}</h4>
+                              <h4 className="text-xs font-bold text-gray-200">vs {battle.opponent}</h4>
                               <p className="text-[10px] font-mono font-semibold text-gray-500 tracking-wide mt-0.5">
-                                Duration: {battle.duration || "12m"}
+                                {battle.problemTitle} &middot; {battle.duration}
                               </p>
                             </div>
                             <span className={`text-[10px] font-black uppercase tracking-wide border px-2 py-0.5 rounded-md ${
-                              win ? "bg-green-500/10 border-green-500/10 text-green-400" : "bg-red-500/10 border-red-500/10 text-red-400"
+                              draw
+                                ? "bg-white/5 border-white/10 text-gray-400"
+                                : win
+                                ? "bg-green-500/10 border-green-500/10 text-green-400"
+                                : "bg-red-500/10 border-red-500/10 text-red-400"
                             }`}>
-                              {battle.verdict || "DEFEAT"}
+                              {battle.verdict.toUpperCase()}
                             </span>
                           </div>
                         );

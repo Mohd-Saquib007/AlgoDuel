@@ -8,7 +8,7 @@ import api from "../../api/axios";
 import { useBattleSocket } from "../../context/SocketContext";
 import { useAuth } from "../../context/AuthContext";
 
-function EditorHeader({ problemSlug, isBattleMode, roomId, tournamentId, onArenaAward }) {
+function EditorHeader({ problemSlug, isBattleMode, roomId, backPath, contestId }) {
   const { run, loading, code, language, reset } = useContext(ExecutionContext);
   const [sampleTestCase, setSampleTestCase] = useState("");
   const navigate = useNavigate();
@@ -61,7 +61,8 @@ function EditorHeader({ problemSlug, isBattleMode, roomId, tournamentId, onArena
         problemId: problemSlug,
         language,
         sourceCode: code,
-        ...(tournamentId ? { tournamentId } : {}),
+        ...(roomId ? { roomId } : {}),
+        ...(contestId ? { contestId } : {}),
       });
 
       if (res) {
@@ -70,23 +71,16 @@ function EditorHeader({ problemSlug, isBattleMode, roomId, tournamentId, onArena
         if (isBattleMode && verdict === "Accepted") {
           // 🟢 MULTIPLAYER INTERCEPT GATE: Tell the socket orchestra this room has a clear winner
           // (the server identifies the submitter from the authenticated socket, not this payload)
+          // Same path for both standalone Duels and Arena Tournament matches
+          // — a tournament match is just a battle room tagged server-side
+          // with a tournamentId, so no separate branch is needed here.
+          // Real timing/memory from the sandbox's GNU `time` measurement —
+          // "N/A" is a genuine "not measured" signal, never a fake number.
           socket.emit("submit_success", {
             roomId,
-            runtime: res.time || res.run?.time || "74 ms",
-            memory: res.memory || res.run?.memory || "14.8 MB"
+            runtime: res.time || "N/A",
+            memory: res.memory || "N/A"
           });
-        } else if (tournamentId) {
-          // Arena scoring is fully server-driven — no socket emit needed
-          // here, the server already broadcast leaderboard_updated. Just
-          // surface the immediate result from the REST response.
-          if (res.awardedPoints > 0) {
-            toast.success(`+${res.awardedPoints} pts${res.tournamentStreak > 1 ? ` (streak x${res.tournamentStreak})` : ""}`);
-            onArenaAward?.(problemSlug);
-          } else if (verdict === "Accepted") {
-            toast.success("Already solved — no extra points, but nice consistency check.");
-          } else {
-            toast.error(`Submission result: ${verdict || "Unknown"}`);
-          }
         } else {
           // 🔵 STANDARD SINGLE-PLAYER POPUP: Default practice view notification
           if (verdict === "Accepted") {
@@ -102,7 +96,7 @@ function EditorHeader({ problemSlug, isBattleMode, roomId, tournamentId, onArena
   };
 
   // Adjust routing path if user decides to quit mid-battle
-  const backRoutePath = isBattleMode ? "/battle" : "/problems";
+  const backRoutePath = backPath || (isBattleMode ? "/battle" : "/problems");
 
   return (
     <div className="flex items-center justify-between border-b border-white/10 bg-[#252526] px-6 py-4 select-none">

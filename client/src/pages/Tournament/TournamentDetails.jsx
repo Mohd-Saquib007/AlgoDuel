@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Calendar,
   Clock,
   Trophy,
-  Flag,
-  ArrowRight,
-  Lock,
+  Users,
   Zap,
+  Flame,
+  Swords,
 } from "lucide-react";
 import { getTournamentBySlug, getTournamentLeaderboard, joinTournament } from "../../api/tournament";
 
@@ -28,11 +28,10 @@ function formatDuration(startIso, endIso) {
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
-function formatUnlocksIn(iso) {
-  const ms = new Date(iso) - Date.now();
-  if (ms <= 0) return "unlocking...";
-  const minutes = Math.ceil(ms / 60000);
-  return `unlocks in ${minutes}m`;
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 }
 
 const STATUS_LABEL = { upcoming: "Upcoming Tournament", live: "Live Now", ended: "Tournament Ended" };
@@ -89,8 +88,14 @@ function TournamentDetails() {
     );
   }
 
-  const pointsBase = tournament.settings?.pointsBase || { easy: 100, medium: 250, hard: 500 };
-  const streakBonusPercent = tournament.settings?.streakBonusPercent ?? 0.10;
+  const settings = tournament.settings || {};
+  const winPoints = settings.winPoints ?? 2;
+  const drawPoints = settings.drawPoints ?? 1;
+  const lossPoints = settings.lossPoints ?? 0;
+  const streakThreshold = settings.streakThreshold ?? 3;
+  const streakMultiplier = settings.streakMultiplier ?? 2;
+  const matchDurationSeconds = settings.matchDurationSeconds ?? 300;
+  const stats = tournament.liveStats;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
@@ -119,74 +124,43 @@ function TournamentDetails() {
           </div>
 
           <div className="rounded-2xl bg-[#252526] p-6">
-            <Flag className="text-[#A3FF12]" />
-            <p className="mt-4 text-gray-400">Problems</p>
-            <h3 className="mt-2 text-xl font-bold">{tournament.problems?.length ?? "—"}</h3>
+            <Swords className="text-[#A3FF12]" />
+            <p className="mt-4 text-gray-400">Match Length</p>
+            <h3 className="mt-2 text-xl font-bold">{Math.round(matchDurationSeconds / 60)} min duels</h3>
           </div>
         </div>
+
+        {tournament.status === "live" && stats && (
+          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-[#252526] px-6 py-4">
+            <Users size={18} className="text-[#A3FF12]" />
+            <span className="text-sm text-gray-300">
+              <span className="font-bold text-white">{stats.totalParticipants}</span> in the arena —{" "}
+              <span className="font-bold text-cyan-400">{stats.inMatch}</span> dueling,{" "}
+              <span className="font-bold text-[#A3FF12]">{stats.idle}</span> waiting for a match
+            </span>
+          </div>
+        )}
 
         {/* Scoring rules */}
         <div className="mt-16 rounded-3xl bg-[#252526] p-8">
           <h2 className="flex items-center gap-2 text-3xl font-bold">
-            <Zap className="text-[#A3FF12]" size={26} /> How Scoring Works
+            <Zap className="text-[#A3FF12]" size={26} /> How It Works
           </h2>
           <p className="mt-4 text-gray-400">
-            Solve problems for points — harder problems pay more. Chain consecutive correct submissions for a
-            streak bonus (+{Math.round(streakBonusPercent * 100)}% per streak step, up to the cap); a wrong
-            submission resets your streak. Join anytime the arena is live — you'll start at zero, same as everyone else.
+            Join anytime the arena is live and you're instantly paired against another player, closest-rating first,
+            for a short head-to-head duel — first to solve the problem wins. The moment your duel ends, both of you
+            are freed and re-paired again, on and on until the tournament clock runs out. Win a match, chain
+            consecutive wins for a streak bonus — from your {ordinal(streakThreshold)} straight win onward, that
+            win's points double. A draw or a loss resets your streak.
           </p>
           <div className="mt-6 flex flex-wrap gap-4">
-            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-green-400">Easy — {pointsBase.easy} pts</span>
-            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-yellow-400">Medium — {pointsBase.medium} pts</span>
-            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-red-400">Hard — {pointsBase.hard} pts</span>
+            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-green-400">Win — {winPoints} pts</span>
+            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-gray-300">Draw — {drawPoints} pt</span>
+            <span className="rounded-xl bg-[#1E1E1E] px-5 py-3 text-red-400">Loss — {lossPoints} pts</span>
+            <span className="flex items-center gap-1.5 rounded-xl bg-[#1E1E1E] px-5 py-3 text-orange-400">
+              <Flame size={16} /> {streakThreshold}+ streak — {streakMultiplier}x points
+            </span>
           </div>
-        </div>
-
-        {/* Problems */}
-        <div className="mt-16 rounded-3xl bg-[#252526] p-8">
-          <h2 className="text-3xl font-bold">Tournament Problems</h2>
-
-          {tournament.status === "upcoming" ? (
-            <p className="mt-6 text-gray-400">Problems will be revealed once the tournament starts.</p>
-          ) : (
-            <div className="mt-8 space-y-4">
-              {tournament.problems.map((entry, idx) => {
-                if (entry.locked) {
-                  return (
-                    <div
-                      key={entry.problem._id}
-                      className="flex items-center justify-between rounded-xl bg-[#1E1E1E] p-5 opacity-60"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Lock size={18} className="text-gray-500" />
-                        <div>
-                          <h3 className="text-xl font-semibold">
-                            {String.fromCharCode(65 + idx)}. {entry.problem.title}
-                          </h3>
-                          <p className="mt-2 text-gray-500">{formatUnlocksIn(entry.unlocksAt)}</p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-                return (
-                  <Link
-                    key={entry.problem._id}
-                    to={`/tournaments/${slug}/arena?problem=${entry.problem.slug}`}
-                    className="flex items-center justify-between rounded-xl bg-[#1E1E1E] p-5 transition hover:bg-[#242424]"
-                  >
-                    <div>
-                      <h3 className="text-xl font-semibold">
-                        {String.fromCharCode(65 + idx)}. {entry.problem.title}
-                      </h3>
-                      <p className="mt-2 text-gray-400">{entry.problem.difficulty}</p>
-                    </div>
-                    <ArrowRight className="text-[#A3FF12]" />
-                  </Link>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Leaderboard */}
@@ -210,7 +184,7 @@ function TournamentDetails() {
                       <span className="font-semibold">{row.username}</span>
                     </div>
                     <div className="flex items-center gap-6 text-sm text-gray-400">
-                      <span>{row.solvedCount ?? row.problemsSolved ?? 0} solved</span>
+                      <span className="font-mono">{row.wins}W-{row.draws}D-{row.losses}L</span>
                       <span className="font-mono text-[#A3FF12]">{row.score} pts</span>
                     </div>
                   </div>

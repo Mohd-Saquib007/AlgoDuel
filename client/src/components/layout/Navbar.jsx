@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Bell, Code2, Menu, X } from "lucide-react";
+import { Code2, Menu, X } from "lucide-react";
 
 import Button from "../ui/Button";
 import Container from "./Container";
 import ProfileMenu from "./ProfileMenu";
+import NotificationBell from "./NotificationBell";
 import { useAuth } from "../../context/AuthContext";
 
 function Navbar() {
@@ -101,10 +102,7 @@ function Navbar() {
                   <Button className="font-bold">Start Battle</Button>
                 </Link>
 
-                <button aria-label="Notifications" className="relative rounded-xl p-2.5 text-gray-400 transition hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3FF12]/50">
-                  <Bell size={20} />
-                  <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#1E1E1E]"></span>
-                </button>
+                <NotificationBell />
 
                 <ProfileMenu />
               </>

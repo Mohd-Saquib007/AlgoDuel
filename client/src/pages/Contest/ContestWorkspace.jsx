@@ -127,7 +127,7 @@ function ContestWorkspace() {
           </div>
 
           <div className="grid grid-rows-[auto_1fr_240px] min-h-0">
-            <EditorHeader problemSlug={activeSlug} />
+            <EditorHeader problemSlug={activeSlug} contestId={contest._id} backPath={`/contests/${slug}`} />
             <CodeEditor problemSlug={activeSlug} />
             <ConsolePanel problemSlug={activeSlug} />
           </div>

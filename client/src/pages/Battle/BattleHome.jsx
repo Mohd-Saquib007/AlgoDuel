@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Sword, Users, Radio, Timer, Eye, History } from "lucide-react";
+import { Sword, Radio, Timer, Eye, History, Trophy } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import BattleModeCard from "../../components/battle/BattleModeCard";
-import JoinRoomCard from "../../components/battle/JoinRoomCard";
-import { getActiveBattles } from "../../api/battle";
+import { getActiveBattles, getMyBattleHistory } from "../../api/battle";
 
 function BattleHome() {
   const navigate = useNavigate();
   const [liveBattles, setLiveBattles] = useState([]);
+  const [recentBattles, setRecentBattles] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,6 +25,12 @@ function BattleHome() {
       cancelled = true;
       clearInterval(interval);
     };
+  }, []);
+
+  useEffect(() => {
+    getMyBattleHistory(5)
+      .then((res) => setRecentBattles(res.data || []))
+      .catch(() => {});
   }, []);
 
   const handleFindMatch = () => {
@@ -68,25 +74,13 @@ function BattleHome() {
           
           {/* Main Select Mode Panel Tiers */}
           <div className="lg:col-span-3 space-y-6">
-            <div className="grid gap-6 md:grid-cols-2">
-              <BattleModeCard
-                icon={Sword}
-                title="Classic Battle"
-                description="Enter the competitive rank bracket. Challenge a random opponent with a similar Elo rating."
-                buttonText="Find Ranked Match"
-                onClick={handleFindMatch}
-              />
-              <BattleModeCard
-                icon={Users}
-                title="Private Battle"
-                description="Generate an encrypted code session room to direct duel or practice alongside friends."
-                buttonText="Create Custom Room"
-              />
-            </div>
-            
-            <div className="rounded-2xl border border-white/5 bg-[#141414]/40 p-4">
-              <JoinRoomCard />
-            </div>
+            <BattleModeCard
+              icon={Sword}
+              title="Classic Battle"
+              description="Enter the competitive rank bracket. Challenge a live opponent, closest available rating first."
+              buttonText="Find Ranked Match"
+              onClick={handleFindMatch}
+            />
 
             {liveBattles.length > 0 && (
               <div className="rounded-2xl border border-white/5 bg-[#141414]/40 p-6">
@@ -101,8 +95,13 @@ function BattleHome() {
                       className="w-full flex items-center justify-between p-3 rounded-xl border border-white/5 bg-[#1E1E1E]/60 hover:border-[#A3FF12]/30 transition text-left"
                     >
                       <div>
-                        <p className="text-sm font-bold text-white">
+                        <p className="flex items-center gap-2 text-sm font-bold text-white">
                           {battle.player1?.username} <span className="text-gray-600">vs</span> {battle.player2?.username}
+                          {battle.tournamentId && (
+                            <span className="flex items-center gap-1 rounded-md border border-[#A3FF12]/20 bg-[#A3FF12]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#A3FF12]">
+                              <Trophy size={9} /> Tournament
+                            </span>
+                          )}
                         </p>
                         <p className="text-[10px] font-mono text-gray-500 uppercase tracking-wider mt-0.5">
                           {battle.problemTitle}
@@ -123,12 +122,38 @@ function BattleHome() {
             <h2 className="text-xs font-bold tracking-widest text-gray-400 uppercase mb-6">
               Recent Combat Log
             </h2>
-            <div className="flex flex-col items-center gap-2 py-10 text-center">
-              <History size={20} className="text-gray-700" />
-              <p className="text-xs text-gray-600 font-medium">
-                Your recent duels will show up here after your next battle.
-              </p>
-            </div>
+            {recentBattles.length > 0 ? (
+              <div className="space-y-2.5">
+                {recentBattles.map((battle) => {
+                  const win = battle.verdict === "Victory";
+                  const draw = battle.verdict === "Draw";
+                  return (
+                    <div key={battle._id} className="flex items-center justify-between rounded-xl border border-white/5 bg-[#1E1E1E]/40 p-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-gray-200">vs {battle.opponent}</p>
+                        <p className="mt-0.5 truncate text-[10px] text-gray-500">{battle.problemTitle}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${
+                        draw
+                          ? "border-white/10 bg-white/5 text-gray-400"
+                          : win
+                          ? "border-green-500/10 bg-green-500/10 text-green-400"
+                          : "border-red-500/10 bg-red-500/10 text-red-400"
+                      }`}>
+                        {battle.verdict}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-10 text-center">
+                <History size={20} className="text-gray-700" />
+                <p className="text-xs text-gray-600 font-medium">
+                  Your recent duels will show up here after your next battle.
+                </p>
+              </div>
+            )}
           </div>
 
         </div>

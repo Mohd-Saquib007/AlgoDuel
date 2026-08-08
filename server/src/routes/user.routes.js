@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const User = require("../models/user.model");
+const Submission = require("../models/submission.model");
 const auth = require("../middleware/auth.middleware");
 const { getCachedPage1, setCachedPage1 } = require("../services/leaderboardCache");
 
@@ -23,13 +24,22 @@ router.get("/profile", auth, async (req, res) => {
             });
         }
 
-        const globalRank = await computeGlobalRank(user.rating);
+        const [globalRank, languageAgg] = await Promise.all([
+            computeGlobalRank(user.rating),
+            Submission.aggregate([
+                { $match: { user: user._id } },
+                { $group: { _id: "$language", count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+            ]),
+        ]);
+        const languages = languageAgg.map((l) => ({ name: l._id, count: l.count }));
 
         res.status(200).json({
             success: true,
             user: {
                 username: user.username,
                 email: user.email,
+                createdAt: user.createdAt,
                 rating: user.rating || 1200,
                 highestRating: user.highestRating || user.rating || 1200,
                 lastRatingChange: user.lastRatingChange || 0,
@@ -43,7 +53,8 @@ router.get("/profile", auth, async (req, res) => {
                     medium: user.breakdown?.medium || 0,
                     hard: user.breakdown?.hard || 0
                 },
-                solvedProblems: user.solvedProblems || []
+                solvedProblems: user.solvedProblems || [],
+                languages
             }
         });
     } catch (error) {

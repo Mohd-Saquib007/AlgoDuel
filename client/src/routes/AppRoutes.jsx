@@ -26,11 +26,22 @@ import ContestWorkspace from "../pages/Contest/ContestWorkspace";
 import Tournaments from "../pages/Tournament/Tournaments";
 import TournamentDetails from "../pages/Tournament/TournamentDetails";
 import TournamentArena from "../pages/Tournament/TournamentArena";
+import AdminLayout from "../pages/Admin/AdminLayout";
+import AdminProblems from "../pages/Admin/AdminProblems";
+import AdminProblemForm from "../pages/Admin/AdminProblemForm";
+import AdminContests from "../pages/Admin/AdminContests";
+import AdminContestForm from "../pages/Admin/AdminContestForm";
+import AdminTournaments from "../pages/Admin/AdminTournaments";
+import AdminTournamentForm from "../pages/Admin/AdminTournamentForm";
+import AdminPlagiarism from "../pages/Admin/AdminPlagiarism";
+import AdminUsers from "../pages/Admin/AdminUsers";
+import AdminAnalytics from "../pages/Admin/AdminAnalytics";
 
 // Layout & Security
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import ProtectedRoute from "../components/auth/ProtectedRoute";
+import AdminRoute from "../components/auth/AdminRoute";
 
 const MainLayout = ({ children }) => (
   <div className="flex min-h-screen flex-col bg-[#1E1E1E]">
@@ -97,6 +108,23 @@ function AppRoutes() {
         <Route path="/workspace/:problemSlug" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
         <Route path="/contests/:slug/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
         <Route path="/tournaments/:slug/arena" element={<ProtectedRoute><TournamentArena /></ProtectedRoute>} />
+
+        {/* ADMIN PANEL */}
+        <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+          <Route index element={<Navigate to="/admin/analytics" replace />} />
+          <Route path="analytics" element={<AdminAnalytics />} />
+          <Route path="problems" element={<AdminProblems />} />
+          <Route path="problems/new" element={<AdminProblemForm />} />
+          <Route path="problems/:slug/edit" element={<AdminProblemForm />} />
+          <Route path="contests" element={<AdminContests />} />
+          <Route path="contests/new" element={<AdminContestForm />} />
+          <Route path="contests/:id/edit" element={<AdminContestForm />} />
+          <Route path="tournaments" element={<AdminTournaments />} />
+          <Route path="tournaments/new" element={<AdminTournamentForm />} />
+          <Route path="tournaments/:id/edit" element={<AdminTournamentForm />} />
+          <Route path="plagiarism" element={<AdminPlagiarism />} />
+          <Route path="users" element={<AdminUsers />} />
+        </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -64,9 +64,9 @@ exports.runBatch = async (req, res) => {
       return res.status(400).json({ success: false, message: "testCases must be a non-empty array" });
     }
 
-    const { compileError, results } = await dockerService.runBatch(language, sourceCode, testCases);
+    const { compileError, results, summary } = await dockerService.runBatch(language, sourceCode, testCases);
 
-    return res.json({ success: true, compileError, results });
+    return res.json({ success: true, compileError, results, summary });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

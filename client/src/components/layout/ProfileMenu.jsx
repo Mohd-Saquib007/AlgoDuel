@@ -3,8 +3,8 @@ import {
   ChevronDown,
   LayoutDashboard,
   User,
-  Settings,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -72,13 +72,15 @@ function ProfileMenu() {
             Profile
           </Link>
 
-          <Link
-            to="/settings"
-            className="flex items-center gap-3 px-5 py-3 hover:bg-white/5"
-          >
-            <Settings size={18} />
-            Settings
-          </Link>
+          {user.role === "admin" && (
+            <Link
+              to="/admin"
+              className="flex items-center gap-3 px-5 py-3 text-[#A3FF12] hover:bg-[#A3FF12]/10"
+            >
+              <ShieldCheck size={18} />
+              Admin Panel
+            </Link>
+          )}
 
           <button
             onClick={handleLogout}
