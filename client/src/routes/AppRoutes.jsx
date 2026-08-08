@@ -23,6 +23,9 @@ import Leaderboard from "../pages/Leaderboard/Leaderboard";
 import Contests from "../pages/Contest/Contests";
 import ContestDetails from "../pages/Contest/ContestDetails";
 import ContestWorkspace from "../pages/Contest/ContestWorkspace";
+import Tournaments from "../pages/Tournament/Tournaments";
+import TournamentDetails from "../pages/Tournament/TournamentDetails";
+import TournamentArena from "../pages/Tournament/TournamentArena";
 
 // Layout & Security
 import Navbar from "../components/layout/Navbar";
@@ -87,9 +90,13 @@ function AppRoutes() {
         <Route path="/contests" element={<ProtectedRoute><MainLayout><Contests /></MainLayout></ProtectedRoute>} />
         <Route path="/contests/:slug" element={<ProtectedRoute><MainLayout><ContestDetails /></MainLayout></ProtectedRoute>} />
 
+        <Route path="/tournaments" element={<ProtectedRoute><MainLayout><Tournaments /></MainLayout></ProtectedRoute>} />
+        <Route path="/tournaments/:slug" element={<ProtectedRoute><MainLayout><TournamentDetails /></MainLayout></ProtectedRoute>} />
+
         {/* WORKSPACE ROUTES */}
         <Route path="/workspace/:problemSlug" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
         <Route path="/contests/:slug/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
+        <Route path="/tournaments/:slug/arena" element={<ProtectedRoute><TournamentArena /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

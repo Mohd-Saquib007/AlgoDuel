@@ -34,12 +34,14 @@ function Navbar() {
     { name: "Home", path: "/" },
     { name: "Features", path: "/#features" },
     { name: "Contests", path: "/contests" },
+    { name: "Tournaments", path: "/tournaments" },
   ];
 
   const authLinks = [
     { name: "Problems", path: "/problems" },
     { name: "Battles", path: "/battle" },
     { name: "Contests", path: "/contests" },
+    { name: "Tournaments", path: "/tournaments" },
     { name: "Leaderboard", path: "/leaderboard" },
   ];
 
