@@ -227,21 +227,34 @@ exports.createSubmission = async (req, res) => {
     });
 
     if (verdict === "Accepted" && req.user?._id) {
-      const difficultyField = (problemDoc.difficulty || "easy").toLowerCase();
-      await User.findByIdAndUpdate(req.user._id, {
-        $inc: { "problemsSolved": 1, [`breakdown.${difficultyField}`]: 1 },
-        $push: {
-          solvedProblems: {
-            $each: [{
-              title: problemDoc.title,
-              difficulty: problemDoc.difficulty,
-              language: language || "cpp",
-              solvedAt: new Date()
-            }],
-            $position: 0
-          }
-        }
+      // problemsSolved must count UNIQUE problems, not total accepted
+      // submissions — only credit it the first time this user clears this
+      // problem, so resubmitting an already-solved problem doesn't inflate
+      // the leaderboard's "Solved" column.
+      const alreadySolved = await Submission.exists({
+        user: req.user._id,
+        problem: targetProblemId,
+        verdict: "Accepted",
+        _id: { $ne: submission._id },
       });
+
+      if (!alreadySolved) {
+        const difficultyField = (problemDoc.difficulty || "easy").toLowerCase();
+        await User.findByIdAndUpdate(req.user._id, {
+          $inc: { "problemsSolved": 1, [`breakdown.${difficultyField}`]: 1 },
+          $push: {
+            solvedProblems: {
+              $each: [{
+                title: problemDoc.title,
+                difficulty: problemDoc.difficulty,
+                language: language || "cpp",
+                solvedAt: new Date()
+              }],
+              $position: 0
+            }
+          }
+        });
+      }
     }
 
     return res.status(201).json({ 
