@@ -82,7 +82,7 @@ function BattleQueue() {
           SEARCHING FOR <span className="text-[#A3FF12]">OPPONENT</span>...
         </h1>
         <p className="mt-3 text-sm text-gray-500 max-w-md mx-auto">
-          Scanning live nodes to match your exact Elo skill division.
+          Matching you with the closest-rated opponent available — the search widens the longer you wait.
         </p>
 
         {/* Real-Time Parameter Counters */}
@@ -96,7 +96,7 @@ function BattleQueue() {
 
           <div className="rounded-xl border border-white/5 bg-[#1E1E1E] p-4 flex flex-col justify-center">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-1 mx-auto">
-              <Globe size={12} className="text-gray-400" /> Delta Range
+              <Globe size={12} className="text-gray-400" /> Starting Range
             </p>
             <h2 className="mt-2 text-2xl font-black text-white font-mono">±100 Elo</h2>
           </div>

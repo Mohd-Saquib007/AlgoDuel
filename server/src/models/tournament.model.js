@@ -1,15 +1,5 @@
 const mongoose = require("mongoose");
 
-const tournamentProblemSchema = new mongoose.Schema(
-    {
-        problem: { type: mongoose.Schema.Types.ObjectId, ref: "Problem", required: true },
-        points: { type: Number, default: null }, // null => fall back to settings.pointsBase by difficulty
-        order: { type: Number, default: 0 },
-        unlockOffsetSeconds: { type: Number, default: 0 }, // seconds after startTime this problem becomes visible
-    },
-    { _id: false }
-);
-
 const tournamentSchema = new mongoose.Schema(
     {
         title: {
@@ -31,7 +21,7 @@ const tournamentSchema = new mongoose.Schema(
 
         // Only "arena" is implemented today — the enum exists so Swiss/
         // Knockout/RoundRobin can be added later as sibling document shapes
-        // (e.g. a `rounds` array) without a breaking migration.
+        // without a breaking migration.
         format: {
             type: String,
             enum: ["arena"],
@@ -49,16 +39,18 @@ const tournamentSchema = new mongoose.Schema(
             required: true
         },
 
-        problems: [tournamentProblemSchema],
+        // Optional restriction on which problems a tournament match can be
+        // drawn from. Empty = sample from every Problem in the DB, mirroring
+        // the open 1v1 queue's Problem.aggregate([{$sample:{size:1}}]).
+        problemPool: [{ type: mongoose.Schema.Types.ObjectId, ref: "Problem" }],
 
         settings: {
-            pointsBase: {
-                easy: { type: Number, default: 100 },
-                medium: { type: Number, default: 250 },
-                hard: { type: Number, default: 500 },
-            },
-            streakBonusPercent: { type: Number, default: 0.10 },
-            streakCap: { type: Number, default: 5 },
+            matchDurationSeconds: { type: Number, default: 300 },
+            winPoints: { type: Number, default: 2 },
+            drawPoints: { type: Number, default: 1 },
+            lossPoints: { type: Number, default: 0 },
+            streakThreshold: { type: Number, default: 3 }, // from this many consecutive wins onward, points double
+            streakMultiplier: { type: Number, default: 2 },
         },
 
         createdBy: {

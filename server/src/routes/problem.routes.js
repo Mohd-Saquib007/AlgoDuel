@@ -12,6 +12,8 @@ router.post("/", auth, adminOnly, createProblemValidator, validate, problemContr
 
 router.get("/", optionalAuth, problemController.getAllProblems);
 
+router.get("/daily", auth, problemController.getDailyProblem);
+
 router.get("/:slug/editorial", auth, problemController.getEditorial);
 
 router.get("/:slug", optionalAuth, problemController.getProblem);

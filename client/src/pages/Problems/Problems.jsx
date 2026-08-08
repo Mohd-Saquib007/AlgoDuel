@@ -1,15 +1,20 @@
 import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../api/axios";
 import SearchFilter from "../../components/problems/SearchFilter";
 import ProblemCard from "../../components/problems/ProblemCard";
-import { ShieldCheck, Zap, Flame } from "lucide-react";
+import { ShieldCheck, Zap, Flame, ChevronLeft, ChevronRight } from "lucide-react";
+
+const PAGE_SIZE = 10;
 
 function Problems() {
+  const navigate = useNavigate();
   const [problems, setProblems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [difficulty, setDifficulty] = useState("All");
   const [topic, setTopic] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const fetchProblems = async () => {
@@ -41,6 +46,34 @@ function Problems() {
       return matchesSearch && matchesDifficulty && matchesTopic;
     });
   }, [problems, searchTerm, difficulty, topic]);
+
+  // Any change to the active filters invalidates whatever page we were on
+  // (e.g. page 6 may no longer exist once a filter shrinks the result set).
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, difficulty, topic]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProblems.length / PAGE_SIZE));
+
+  const paginatedProblems = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredProblems.slice(start, start + PAGE_SIZE);
+  }, [filteredProblems, currentPage]);
+
+  const pageNumbers = useMemo(() => {
+    const windowSize = 1;
+    const pages = new Set([1, totalPages]);
+    for (let p = currentPage - windowSize; p <= currentPage + windowSize; p++) {
+      if (p >= 1 && p <= totalPages) pages.add(p);
+    }
+    return [...pages].sort((a, b) => a - b);
+  }, [currentPage, totalPages]);
+
+  const goToPage = (page) => {
+    const clamped = Math.min(Math.max(page, 1), totalPages);
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const clearFilters = () => {
     setSearchTerm("");
@@ -110,13 +143,13 @@ function Problems() {
                 Challenge Index Matrix
               </p>
               <p className="text-xs text-gray-500">
-                Showing <span className="font-bold text-[#A3FF12]">{filteredProblems.length}</span> of {problems.length} Challenges
+                Showing <span className="font-bold text-[#A3FF12]">{paginatedProblems.length}</span> of {filteredProblems.length} Challenges
               </p>
             </div>
 
             <div className="grid gap-4">
-              {filteredProblems.length > 0 ? (
-                filteredProblems.map((problem) => (
+              {paginatedProblems.length > 0 ? (
+                paginatedProblems.map((problem) => (
                   <ProblemCard
                     key={problem.slug || problem._id}
                     {...problem}
@@ -129,6 +162,48 @@ function Problems() {
                 </div>
               )}
             </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between gap-3 pt-2">
+                <button
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="flex items-center gap-1 rounded-xl border border-white/5 bg-[#141414] px-3.5 py-2.5 text-xs font-bold text-gray-300 transition hover:border-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <ChevronLeft size={14} /> Prev
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  {pageNumbers.map((page, idx) => {
+                    const prevPage = pageNumbers[idx - 1];
+                    const showEllipsis = prevPage && page - prevPage > 1;
+                    return (
+                      <span key={page} className="flex items-center gap-1.5">
+                        {showEllipsis && <span className="px-1 text-xs text-gray-600">&hellip;</span>}
+                        <button
+                          onClick={() => goToPage(page)}
+                          className={`h-8 min-w-8 rounded-lg px-2 text-xs font-bold transition ${
+                            page === currentPage
+                              ? "bg-[#A3FF12] text-black"
+                              : "bg-[#141414] text-gray-400 border border-white/5 hover:border-white/10 hover:text-white"
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                <button
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="flex items-center gap-1 rounded-xl border border-white/5 bg-[#141414] px-3.5 py-2.5 text-xs font-bold text-gray-300 transition hover:border-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Right sidebar panel wrapper */}
@@ -184,7 +259,10 @@ function Problems() {
                 </div>
               </div>
               <div className="mt-6">
-                <button className="w-full rounded-xl bg-[#A3FF12] py-3 text-center text-xs font-bold text-black transition group-hover:scale-[1.02]">
+                <button
+                  onClick={() => navigate("/battle/queue")}
+                  className="w-full rounded-xl bg-[#A3FF12] py-3 text-center text-xs font-bold text-black transition group-hover:scale-[1.02]"
+                >
                   Enter Match Queue
                 </button>
               </div>

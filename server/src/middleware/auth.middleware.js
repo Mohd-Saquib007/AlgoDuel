@@ -46,6 +46,13 @@ async function auth(req, res, next) {
             });
         }
 
+        if (user.banned) {
+            return res.status(403).json({
+                success: false,
+                message: "This account has been suspended."
+            });
+        }
+
         // Attach user schema parameters cleanly to your request context pipeline
         req.user = user;
         next();
@@ -75,7 +82,7 @@ async function optionalAuth(req, res, next) {
         }
 
         const user = await User.findById(targetUserId).select("-password");
-        if (user) {
+        if (user && !user.banned) {
             req.user = user;
         }
         next();

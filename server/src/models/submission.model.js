@@ -23,6 +23,16 @@ const submissionSchema = new mongoose.Schema(
             default: null
         },
 
+        // Set when this submission was made inside a live Contest — lets the
+        // scoreboard count only submissions actually made through the
+        // contest workspace, not any Accepted submission to the same
+        // problem made via regular practice mode during the time window.
+        contest: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Contest",
+            default: null
+        },
+
         language: {
             type: String,
             required: true,

@@ -11,5 +11,7 @@ const { createTestCaseValidator } = require("../validators/testcase.validator");
 // judge reads test cases straight from the DB during grading.
 router.post("/", auth, adminOnly, createTestCaseValidator, validate, controller.createTestCase);
 router.get("/problem/:problemId", auth, adminOnly, controller.getProblemTestCases);
+router.put("/:id", auth, adminOnly, controller.updateTestCase);
+router.delete("/:id", auth, adminOnly, controller.deleteTestCase);
 
 module.exports = router;

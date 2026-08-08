@@ -18,6 +18,10 @@ const statsRoutes = require("./routes/stats.routes");
 const discussionRoutes = require("./routes/discussion.routes");
 const contestRoutes = require("./routes/contest.routes");
 const tournamentRoutes = require("./routes/tournament.routes");
+const notificationRoutes = require("./routes/notification.routes");
+const plagiarismRoutes = require("./routes/plagiarism.routes");
+const adminUserRoutes = require("./routes/adminUser.routes");
+const analyticsRoutes = require("./routes/analytics.routes");
 const { corsOptions } = require("./config/cors");
 const { apiLimiter } = require("./middleware/rateLimit.middleware");
 
@@ -51,6 +55,10 @@ app.use("/api/stats", statsRoutes);
 app.use("/api/discussions", discussionRoutes);
 app.use("/api/contests", contestRoutes);
 app.use("/api/tournaments", tournamentRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/admin/plagiarism", plagiarismRoutes);
+app.use("/api/admin/users", adminUserRoutes);
+app.use("/api/admin/analytics", analyticsRoutes);
 
 app.use(errorHandler);
 

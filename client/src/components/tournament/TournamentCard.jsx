@@ -1,4 +1,4 @@
-import { Calendar, Clock, ListChecks, Zap } from "lucide-react";
+import { Calendar, Clock, Swords, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const STATUS_LABEL = {
@@ -11,7 +11,7 @@ const FORMAT_LABEL = {
   arena: "Arena",
 };
 
-function TournamentCard({ title, slug, status, format, date, duration, problemCount, buttonText }) {
+function TournamentCard({ title, slug, status, format, date, duration, matchDurationSeconds, buttonText }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-[#252526] p-6 transition-all duration-300 hover:border-[#A3FF12]/40 hover:-translate-y-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -39,8 +39,8 @@ function TournamentCard({ title, slug, status, format, date, duration, problemCo
         </div>
 
         <div className="flex items-center gap-3 text-gray-400">
-          <ListChecks size={18} />
-          {problemCount} {problemCount === 1 ? "problem" : "problems"}
+          <Swords size={18} />
+          Live duels — {Math.round((matchDurationSeconds || 300) / 60)} min each
         </div>
       </div>
 

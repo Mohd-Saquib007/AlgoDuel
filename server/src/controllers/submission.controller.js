@@ -2,11 +2,10 @@ const Submission = require("../models/submission.model");
 const TestCase = require("../models/testcase.model");
 const Problem = require("../models/problem.model");
 const User = require("../models/user.model");
-const Tournament = require("../models/tournament.model");
+const Contest = require("../models/contest.model");
 const mongoose = require("mongoose");
 const { generateHarness, serializeStdin } = require("../utils/harnessGenerator");
 const roomStore = require("../services/roomStore");
-const arenaService = require("../services/arena.service");
 const { executionQueue, executionQueueEvents } = require("../queues/execution.queue");
 
 const LANGUAGE_ALIASES = {
@@ -57,9 +56,18 @@ function outputsMatch(actual, expected) {
     const arrA = JSON.parse(normActual);
     const arrE = JSON.parse(normExpected);
     if (Array.isArray(arrA) && Array.isArray(arrE) && arrA.length === arrE.length) {
-      const sortedA = arrA.slice().sort((a, b) => a - b);
-      const sortedE = arrE.slice().sort((a, b) => a - b);
-      if (JSON.stringify(sortedA) === JSON.stringify(sortedE)) return true;
+      if (arrA.every((x) => typeof x === "number") && arrE.every((x) => typeof x === "number")) {
+        const sortedA = arrA.slice().sort((a, b) => a - b);
+        const sortedE = arrE.slice().sort((a, b) => a - b);
+        if (JSON.stringify(sortedA) === JSON.stringify(sortedE)) return true;
+      } else {
+        // Nested arrays (subsets/permutations/combinations/k-closest-points
+        // style "return in any order" problems) — a row's own internal
+        // order still matters, but the ORDER OF ROWS doesn't, so compare
+        // as a multiset of canonicalized rows rather than positionally.
+        const canonicalRows = (arr) => arr.map((row) => JSON.stringify(row)).sort();
+        if (JSON.stringify(canonicalRows(arrA)) === JSON.stringify(canonicalRows(arrE))) return true;
+      }
     }
   } catch (e) {}
 
@@ -68,7 +76,7 @@ function outputsMatch(actual, expected) {
 
 exports.createSubmission = async (req, res) => {
   try {
-    const { problemId, roomId, tournamentId, sourceCode } = req.body;
+    const { problemId, roomId, contestId, sourceCode } = req.body;
     const language = normalizeLanguage(req.body.language);
 
     if (!language || !sourceCode) {
@@ -125,6 +133,7 @@ exports.createSubmission = async (req, res) => {
     }));
 
     let batchResults = [];
+    let batchSummary = null;
     let compileError = null;
 
     // Goes through the BullMQ queue rather than calling the executor
@@ -143,6 +152,7 @@ exports.createSubmission = async (req, res) => {
       const result = await job.waitUntilFinished(executionQueueEvents, batchTimeout + 5000);
       compileError = result?.compileError || null;
       batchResults = result?.results || [];
+      batchSummary = result?.summary || null;
     } catch (queueErr) {
       console.error("Execution queue job failed:", queueErr.message);
     }
@@ -198,12 +208,21 @@ exports.createSubmission = async (req, res) => {
       }
     }
 
+    // Win detection for BOTH standalone duels and Arena Tournament matches
+    // goes through this same roomId path — a tournament match is just a
+    // normal activeRooms entry tagged with tournamentId, so no separate
+    // tournament-scoring branch is needed here. The actual win/streak
+    // scoring happens in socket.service.js's settleMatch, triggered by the
+    // client's "submit_success" socket emit after this request returns.
+    let roomTournamentId = null;
     if (roomId && req.app.get("activeRooms")) {
       const activeRooms = req.app.get("activeRooms");
       const io = req.app.get("io");
       const room = activeRooms.get(roomId);
 
       if (room && io) {
+        roomTournamentId = room.tournamentId || null;
+
         if (room.player1.userId === String(req.user?._id)) {
           room.player1.passedCases = passedCount;
         } else if (room.player2.userId === String(req.user?._id)) {
@@ -220,63 +239,41 @@ exports.createSubmission = async (req, res) => {
       }
     }
 
-    // --- ARENA TOURNAMENT SCORING ---
-    // Re-validates unlock status server-side (the client/getBySlug filtering
-    // is UI-only) before awarding any points — gates the scoring side effect,
-    // not grading itself, matching how contests never gate grading either.
-    let tournamentAwardedPoints = 0;
-    let tournamentScore = null;
-    let tournamentStreak = null;
-
-    if (tournamentId && req.user?._id) {
+    // Only stamp Submission.contest if the contest genuinely covers this
+    // problem and is currently live — the contestId itself comes straight
+    // from client input (unlike tournamentId, which comes from a
+    // server-created room object), so it needs its own validation rather
+    // than being trusted outright.
+    let resolvedContestId = null;
+    if (contestId) {
       try {
-        const tournamentDoc = await Tournament.findById(tournamentId)
-          .populate("problems.problem", "difficulty");
-
-        const arena = tournamentDoc ? arenaService.getOrCreateArena(tournamentDoc) : null;
-
-        if (arena) {
-          // Idempotent — guarantees a REST-only client that never opened a
-          // socket still gets credited ("late join starts at zero").
-          arenaService.joinArena(tournamentId, req.user);
-
-          const problemEntry = arena.problems.find((p) => p.problem === String(targetProblemId));
-          const unlockTime = new Date(arena.startTime).getTime() + (problemEntry?.unlockOffsetSeconds || 0) * 1000;
-
-          if (problemEntry && Date.now() >= unlockTime) {
-            const { changed, participant, awardedPoints } = arenaService.recordSubmission(
-              tournamentId,
-              String(req.user._id),
-              { problemId: targetProblemId, verdict }
-            );
-
-            if (participant) {
-              tournamentScore = participant.score;
-              tournamentStreak = participant.streak;
-            }
-
-            if (changed) {
-              tournamentAwardedPoints = awardedPoints;
-              const io = req.app.get("io");
-              io?.to(`arena_${tournamentId}`).emit(
-                "leaderboard_updated",
-                arenaService.getLeaderboardSnapshot(tournamentId, { limit: 20 })
-              );
-            }
+        const contestDoc = await Contest.findById(contestId).select("startTime endTime problems");
+        if (contestDoc) {
+          const now = Date.now();
+          const isLive = now >= new Date(contestDoc.startTime).getTime() && now <= new Date(contestDoc.endTime).getTime();
+          const includesProblem = contestDoc.problems.some((p) => String(p.problem) === String(targetProblemId));
+          if (isLive && includesProblem) {
+            resolvedContestId = contestDoc._id;
           }
         }
-      } catch (arenaErr) {
-        console.error("Tournament scoring failed:", arenaErr.message);
+      } catch (err) {
+        console.error("Contest tagging validation failed:", err.message);
       }
     }
+
+    const peakDurationMs = batchSummary?.time ? parseInt(batchSummary.time, 10) : 0;
+    const peakMemoryKB = batchSummary?.memory ? Math.round(parseFloat(batchSummary.memory) * 1024) : 0;
 
     const submission = await Submission.create({
       user: req.user?._id || null,
       problem: targetProblemId,
-      tournament: tournamentId || null,
+      tournament: roomTournamentId,
+      contest: resolvedContestId,
       language,
       sourceCode,
-      verdict
+      verdict,
+      executionTime: Number.isFinite(peakDurationMs) ? peakDurationMs : 0,
+      memory: Number.isFinite(peakMemoryKB) ? peakMemoryKB : 0
     });
 
     if (verdict === "Accepted" && req.user?._id) {
@@ -317,9 +314,8 @@ exports.createSubmission = async (req, res) => {
       totalCount,
       failedTestCase: failedDetails,
       submission,
-      awardedPoints: tournamentAwardedPoints,
-      tournamentScore,
-      tournamentStreak
+      time: batchSummary?.time || "N/A",
+      memory: batchSummary?.memory || "N/A"
     });
 
   } catch (error) {
@@ -358,7 +354,9 @@ exports.getUserSubmissions = async (req, res) => {
 };
 
 // GET /api/submissions/:id — a single submission's full source, for the
-// diff viewer. Ownership-checked: you can only ever read your own code.
+// diff viewer. Ownership-checked: you can only ever read your own code —
+// except admins, who need to read BOTH sides of a flagged pair when
+// reviewing a plagiarism report (/admin/plagiarism).
 exports.getSubmissionById = async (req, res) => {
   try {
     const submission = await Submission.findById(req.params.id).populate("problem", "title slug difficulty");
@@ -367,7 +365,9 @@ exports.getSubmissionById = async (req, res) => {
       return res.status(404).json({ success: false, message: "Submission not found" });
     }
 
-    if (String(submission.user) !== String(req.user?._id)) {
+    const isOwner = String(submission.user) === String(req.user?._id);
+    const isAdmin = req.user?.role === "admin";
+    if (!isOwner && !isAdmin) {
       return res.status(403).json({ success: false, message: "Not your submission" });
     }
 

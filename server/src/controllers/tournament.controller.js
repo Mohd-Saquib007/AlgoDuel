@@ -12,14 +12,14 @@ function tournamentStatus(tournament) {
 exports.list = async (req, res) => {
     try {
         const tournaments = await Tournament.find()
-            .select("title slug description format startTime endTime problems settings")
+            .select("title slug description format startTime endTime problemPool settings")
             .sort({ startTime: -1 })
             .lean();
 
         const data = tournaments.map((t) => ({
             ...t,
-            problemCount: t.problems?.length || 0,
-            problems: undefined,
+            problemPoolSize: t.problemPool?.length || 0,
+            problemPool: undefined,
             status: tournamentStatus(t),
         }));
 
@@ -31,39 +31,14 @@ exports.list = async (req, res) => {
 
 exports.getBySlug = async (req, res) => {
     try {
-        const tournament = await Tournament.findOne({ slug: req.params.slug })
-            .populate("problems.problem", "title slug difficulty");
+        const tournament = await Tournament.findOne({ slug: req.params.slug });
 
         if (!tournament) {
             return res.status(404).json({ success: false, message: "Tournament not found" });
         }
 
         const status = tournamentStatus(tournament);
-
-        // Upcoming: no peeking at the problem set at all, same as contests.
-        // Live: reveal every problem's title/slug/difficulty, but flag ones
-        // that haven't unlocked yet so the UI can gate them — grading is
-        // separately re-gated server-side in submission.controller.js.
-        let problems = [];
-        if (status === "live") {
-            const startMs = new Date(tournament.startTime).getTime();
-            problems = tournament.problems
-                .slice()
-                .sort((a, b) => a.order - b.order)
-                .map((entry) => {
-                    const unlocksAt = new Date(startMs + (entry.unlockOffsetSeconds || 0) * 1000);
-                    const locked = Date.now() < unlocksAt.getTime();
-                    return {
-                        problem: entry.problem,
-                        order: entry.order,
-                        points: entry.points,
-                        locked,
-                        unlocksAt,
-                    };
-                });
-        } else if (status === "ended") {
-            problems = tournament.problems.slice().sort((a, b) => a.order - b.order);
-        }
+        const liveStats = status === "live" ? arenaService.getArenaStats(tournament._id) : null;
 
         res.json({
             success: true,
@@ -76,8 +51,9 @@ exports.getBySlug = async (req, res) => {
                 startTime: tournament.startTime,
                 endTime: tournament.endTime,
                 settings: tournament.settings,
+                problemPoolSize: tournament.problemPool?.length || 0,
                 status,
-                problems,
+                liveStats,
             },
         });
     } catch (error) {
@@ -87,12 +63,12 @@ exports.getBySlug = async (req, res) => {
 
 exports.create = async (req, res) => {
     try {
-        const { title, slug, description, format, startTime, endTime, problems, settings } = req.body;
+        const { title, slug, description, format, startTime, endTime, problemPool, settings } = req.body;
 
-        if (!title || !slug || !startTime || !endTime || !Array.isArray(problems) || !problems.length) {
+        if (!title || !slug || !startTime || !endTime) {
             return res.status(400).json({
                 success: false,
-                message: "title, slug, startTime, endTime, and at least one problem are required",
+                message: "title, slug, startTime, and endTime are required",
             });
         }
 
@@ -114,12 +90,7 @@ exports.create = async (req, res) => {
             format: "arena",
             startTime,
             endTime,
-            problems: problems.map((p, i) => ({
-                problem: p.problem || p,
-                points: p.points ?? null,
-                order: p.order ?? i,
-                unlockOffsetSeconds: p.unlockOffsetSeconds ?? 0,
-            })),
+            problemPool: Array.isArray(problemPool) ? problemPool : [],
             settings,
             createdBy: req.user._id,
         });
@@ -130,15 +101,103 @@ exports.create = async (req, res) => {
     }
 };
 
-// POST /api/tournaments/:slug/join — registers the caller into the live
-// arena's participant map (idempotent; a no-op if already joined). This is
-// what actually guarantees "late joiners start at zero" at the API layer,
-// not just in the UI — createSubmission calls this too, so a REST-only
-// client that never opens a socket still gets scored.
+// GET /api/tournaments/admin/:id — admin-only, full document for editing.
+exports.getById = async (req, res) => {
+    try {
+        const tournament = await Tournament.findById(req.params.id);
+
+        if (!tournament) {
+            return res.status(404).json({ success: false, message: "Tournament not found" });
+        }
+
+        res.json({ success: true, data: { ...tournament.toObject(), status: tournamentStatus(tournament) } });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// PUT /api/tournaments/:id — admin-only. Refuses to touch the time window
+// of a tournament that's currently live with an active arena — editing
+// start/end mid-flight would desync the pairing engine's own endSweep timer
+// from the stored document. Everything else (title/description/pool/
+// settings) can still be edited freely even while live.
+exports.update = async (req, res) => {
+    try {
+        const tournament = await Tournament.findById(req.params.id);
+        if (!tournament) {
+            return res.status(404).json({ success: false, message: "Tournament not found" });
+        }
+
+        const { title, slug, description, startTime, endTime, problemPool, settings } = req.body;
+        const isLiveWithArena = tournamentStatus(tournament) === "live" && arenaService.activeArenas.has(String(tournament._id));
+
+        if (isLiveWithArena && (
+            (startTime && new Date(startTime).getTime() !== tournament.startTime.getTime()) ||
+            (endTime && new Date(endTime).getTime() !== tournament.endTime.getTime())
+        )) {
+            return res.status(400).json({
+                success: false,
+                message: "This tournament is live with an active arena — its start/end time can't be changed mid-flight.",
+            });
+        }
+
+        if (title !== undefined) tournament.title = title;
+        if (slug !== undefined) tournament.slug = slug;
+        if (description !== undefined) tournament.description = description;
+        if (!isLiveWithArena && startTime !== undefined) tournament.startTime = startTime;
+        if (!isLiveWithArena && endTime !== undefined) tournament.endTime = endTime;
+        if (problemPool !== undefined) tournament.problemPool = Array.isArray(problemPool) ? problemPool : [];
+        if (settings !== undefined) {
+            const settingsFields = ["matchDurationSeconds", "winPoints", "drawPoints", "lossPoints", "streakThreshold", "streakMultiplier"];
+            for (const field of settingsFields) {
+                if (settings[field] !== undefined) tournament.settings[field] = settings[field];
+            }
+        }
+
+        if (new Date(tournament.endTime) <= new Date(tournament.startTime)) {
+            return res.status(400).json({ success: false, message: "endTime must be after startTime" });
+        }
+
+        await tournament.save();
+        res.json({ success: true, data: tournament });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// DELETE /api/tournaments/:id — admin-only. Refuses to delete a tournament
+// that's currently live with an active arena — active players would have
+// their match state yanked out from under them for no reason (it'll be
+// deletable again once it naturally finalizes).
+exports.remove = async (req, res) => {
+    try {
+        const tournament = await Tournament.findById(req.params.id);
+        if (!tournament) {
+            return res.status(404).json({ success: false, message: "Tournament not found" });
+        }
+
+        if (tournamentStatus(tournament) === "live" && arenaService.activeArenas.has(String(tournament._id))) {
+            return res.status(400).json({
+                success: false,
+                message: "This tournament is live with an active arena — wait for it to finish before deleting.",
+            });
+        }
+
+        await Tournament.findByIdAndDelete(req.params.id);
+        res.json({ success: true, message: "Tournament deleted successfully" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// POST /api/tournaments/:slug/join — registers the caller in the live
+// arena's continuous-matchmaking pool (idempotent) and immediately attempts
+// to pair them. This is the REST-layer guarantee of "late join starts at
+// zero" — the socket join_arena handler does the equivalent for clients
+// that connect via socket first.
 exports.join = async (req, res) => {
     try {
-        const tournament = await Tournament.findOne({ slug: req.params.slug })
-            .populate("problems.problem", "difficulty");
+        const tournament = await Tournament.findOne({ slug: req.params.slug });
 
         if (!tournament) {
             return res.status(404).json({ success: false, message: "Tournament not found" });
@@ -149,18 +208,54 @@ exports.join = async (req, res) => {
             return res.status(400).json({ success: false, message: `Tournament is ${status}, not live.` });
         }
 
-        const arena = arenaService.getOrCreateArena(tournament);
-        const participant = arenaService.joinArena(tournament._id, req.user);
+        arenaService.getOrCreateArena(tournament);
+        const participant = arenaService.joinArena(tournament._id, req.user, null);
 
         res.json({
             success: true,
             data: {
                 tournamentId: tournament._id,
                 score: participant.score,
-                streak: participant.streak,
-                solvedCount: participant.solvedProblemIds.size,
+                wins: participant.wins,
+                draws: participant.draws,
+                losses: participant.losses,
+                winStreak: participant.winStreak,
+                status: participant.status,
             },
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// GET /api/tournaments/:slug/active-matches — a spectator-facing listing of
+// this tournament's currently in-progress duels, filtered from the same
+// activeRooms Map battle.controller.js's getActiveBattles reads (tournament
+// matches live there too, just tagged with tournamentId). Lets the arena's
+// waiting-room view show "who's dueling right now" without exposing code.
+exports.getActiveMatches = async (req, res) => {
+    try {
+        const tournament = await Tournament.findOne({ slug: req.params.slug }).select("_id");
+        if (!tournament) {
+            return res.status(404).json({ success: false, message: "Tournament not found" });
+        }
+
+        const activeRooms = req.app.get("activeRooms");
+        const rooms = activeRooms ? Array.from(activeRooms.values()) : [];
+        const tournamentId = String(tournament._id);
+
+        const data = rooms
+            .filter((room) => room.tournamentId === tournamentId)
+            .map((room) => ({
+                roomId: room.roomId,
+                problemTitle: room.problem?.title,
+                difficulty: room.problem?.difficulty,
+                startTime: room.startTime,
+                player1: { username: room.player1.username, rating: room.player1.rating, passedCases: room.player1.passedCases || 0 },
+                player2: { username: room.player2.username, rating: room.player2.rating, passedCases: room.player2.passedCases || 0 },
+            }));
+
+        res.json({ success: true, count: data.length, data });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

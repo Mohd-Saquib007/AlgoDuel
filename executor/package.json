@@ -11,7 +11,6 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "algoduel": "file:..",
     "express": "^5.2.1",
     "uuid": "^14.0.1"
   },

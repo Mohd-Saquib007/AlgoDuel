@@ -20,7 +20,7 @@ function toCardProps(tournament) {
     slug: tournament.slug,
     status: tournament.status,
     format: tournament.format,
-    problemCount: tournament.problemCount,
+    matchDurationSeconds: tournament.settings?.matchDurationSeconds,
     duration: formatDuration(tournament.startTime, tournament.endTime),
   };
   if (tournament.status === "live") {
@@ -68,7 +68,8 @@ function Tournaments() {
         <h1 className="text-5xl font-bold">Tournaments</h1>
 
         <p className="mt-4 max-w-2xl text-lg text-gray-400">
-          Race the clock in Arena Tournaments — solve as many problems as you can, chain streaks for bonus points, and climb a leaderboard that updates live.
+          Jump into an Arena Tournament and get paired into back-to-back 1v1 duels for the whole event — win, get
+          re-matched instantly, chain a streak for bonus points, and climb a leaderboard that updates live.
         </p>
 
         {loading ? (

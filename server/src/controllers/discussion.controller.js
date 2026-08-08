@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Discussion = require("../models/discussion.model");
 const Problem = require("../models/problem.model");
+const { notifyUser } = require("../services/notification.service");
 
 async function resolveProblem(problemId) {
     if (mongoose.Types.ObjectId.isValid(problemId)) {
@@ -58,6 +59,18 @@ exports.create = async (req, res) => {
         });
 
         const populated = await discussion.populate("user", "username profilePicture");
+
+        if (parent) {
+            const parentDoc = await Discussion.findById(parent).select("user");
+            if (parentDoc && String(parentDoc.user) !== String(req.user._id)) {
+                notifyUser(req.app.get("io"), parentDoc.user, {
+                    type: "discussion_reply",
+                    title: `${req.user.username} replied to your comment`,
+                    message: body.trim().slice(0, 140),
+                    link: `/problems/${problem.slug}`,
+                });
+            }
+        }
 
         res.status(201).json({ success: true, data: populated });
     } catch (error) {

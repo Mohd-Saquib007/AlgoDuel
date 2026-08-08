@@ -132,7 +132,7 @@ struct TreeNode {
     TreeNode *left;
     TreeNode *right;
     TreeNode() : val(0), left(nullptr), right(nullptr) {}
-    TreeNode(int x) : val(x), left(left), right(right) {}
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
     TreeNode(int x, TreeNode *left, TreeNode *right) : val(x), left(left), right(right) {}
 };
 
@@ -154,8 +154,11 @@ static vector<string> __splitTopLevel(const string &raw) {
     vector<string> segments;
     string current;
     int depth = 0;
+    bool inQuotes = false;
     for (char c : raw) {
-        if (c == '[') { depth++; current += c; }
+        if (c == '"') { inQuotes = !inQuotes; current += c; }
+        else if (inQuotes) { current += c; }
+        else if (c == '[') { depth++; current += c; }
         else if (c == ']') { depth--; current += c; }
         else if ((c == ',' || c == '\\n') && depth <= 0) {
             segments.push_back(current);
@@ -247,21 +250,25 @@ vector<vector<int>> parseVectorVectorIntVal(const string &raw) {
     vector<vector<int>> matrix;
     vector<int> currRow;
     string numStr = "";
-    bool insideRow = false;
+    int depth = 0;
 
+    // Depth-tracked (not a flat inside/outside flag) so an empty inner row
+    // ("[[]]", e.g. a graph node with zero neighbors) is correctly captured
+    // as one empty row, while a genuinely empty outer array ("[]") stays
+    // zero rows — a flat boolean can't tell those two cases apart.
     for (char c : raw) {
         if (c == '[') {
-            insideRow = true;
-            currRow.clear();
+            depth++;
+            if (depth == 2) currRow.clear();
         } else if (c == ']') {
-            if (insideRow) {
+            if (depth == 2) {
                 if (!numStr.empty()) {
                     currRow.push_back(stoi(numStr));
                     numStr = "";
                 }
-                if (!currRow.empty()) matrix.push_back(currRow);
-                insideRow = false;
+                matrix.push_back(currRow);
             }
+            depth--;
         } else if (c == ',') {
             if (!numStr.empty()) {
                 currRow.push_back(stoi(numStr));

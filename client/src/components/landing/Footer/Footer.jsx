@@ -5,30 +5,16 @@ import Container from "../../layout/Container";
 
 function Footer() {
   const productLinks = [
-    "Problems",
-    "Battles",
-    "Contests",
-    "Leaderboard",
-  ];
-
-  const resourceLinks = [
-    "About",
-    "Contact",
-    "FAQ",
-    "Privacy",
-  ];
-
-  const communityLinks = [
-    "GitHub",
-    "Discord",
-    "LinkedIn",
-    "Twitter",
+    { label: "Problems", to: "/problems" },
+    { label: "Battles", to: "/battle" },
+    { label: "Contests", to: "/contests" },
+    { label: "Leaderboard", to: "/leaderboard" },
   ];
 
   return (
     <footer className="border-t border-white/10 bg-[#181818] py-16">
       <Container>
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-12 md:grid-cols-2">
 
           {/* Logo */}
 
@@ -71,59 +57,11 @@ function Footer() {
 
               {productLinks.map((item) => (
                 <Link
-                  key={item}
-                  to="/"
+                  key={item.label}
+                  to={item.to}
                   className="block text-gray-400 transition hover:text-[#A3FF12]"
                 >
-                  {item}
-                </Link>
-              ))}
-
-            </div>
-
-          </div>
-
-          {/* Resources */}
-
-          <div>
-
-            <h3 className="mb-5 text-lg font-semibold">
-              Resources
-            </h3>
-
-            <div className="space-y-3">
-
-              {resourceLinks.map((item) => (
-                <Link
-                  key={item}
-                  to="/"
-                  className="block text-gray-400 transition hover:text-[#A3FF12]"
-                >
-                  {item}
-                </Link>
-              ))}
-
-            </div>
-
-          </div>
-
-          {/* Community */}
-
-          <div>
-
-            <h3 className="mb-5 text-lg font-semibold">
-              Community
-            </h3>
-
-            <div className="space-y-3">
-
-              {communityLinks.map((item) => (
-                <Link
-                  key={item}
-                  to="/"
-                  className="block text-gray-400 transition hover:text-[#A3FF12]"
-                >
-                  {item}
+                  {item.label}
                 </Link>
               ))}
 

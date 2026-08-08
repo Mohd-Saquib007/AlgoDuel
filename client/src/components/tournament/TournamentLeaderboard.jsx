@@ -26,20 +26,28 @@ function TournamentLeaderboard({ leaderboard, currentUserId, collapsed, onToggle
               return (
                 <div
                   key={row.userId}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${
+                  className={`rounded-xl px-3 py-2 text-sm ${
                     isMe ? "border border-[#A3FF12]/50 bg-[#A3FF12]/5" : "bg-[#1E1E1E]"
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 text-center font-mono text-xs text-gray-500">{row.rank}</span>
-                    <span className="truncate font-semibold">{row.username}{isMe ? " (You)" : ""}</span>
-                    {row.streak > 1 && (
-                      <span className="flex items-center gap-0.5 text-[10px] font-bold text-orange-400">
-                        <Flame size={11} /> {row.streak}
-                      </span>
-                    )}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-5 text-center font-mono text-xs text-gray-500">{row.rank}</span>
+                      <span className="truncate font-semibold">{row.username}{isMe ? " (You)" : ""}</span>
+                      {row.winStreak > 1 && (
+                        <span className="flex items-center gap-0.5 text-[10px] font-bold text-orange-400">
+                          <Flame size={11} /> {row.winStreak}
+                        </span>
+                      )}
+                      {row.status === "in_match" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" title="Currently dueling" />
+                      )}
+                    </div>
+                    <span className="font-mono font-bold text-[#A3FF12]">{row.score}</span>
                   </div>
-                  <span className="font-mono font-bold text-[#A3FF12]">{row.score}</span>
+                  <p className="mt-0.5 pl-7 text-[10px] text-gray-500 font-mono">
+                    {row.wins}W-{row.draws}D-{row.losses}L
+                  </p>
                 </div>
               );
             })

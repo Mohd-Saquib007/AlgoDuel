@@ -37,6 +37,28 @@ exports.getAllProblems = async (req, res) => {
     }
 };
 
+// GET /api/problems/daily — a deterministic "problem of the day": every user
+// sees the same problem on a given UTC day, and it cycles through the full
+// catalog in a stable order rather than being randomly re-picked per request.
+exports.getDailyProblem = async (req, res) => {
+    try {
+        const total = await Problem.countDocuments();
+        if (total === 0) {
+            return res.status(404).json({ success: false, message: "No problems available yet." });
+        }
+
+        const dayIndex = Math.floor(Date.now() / 86400000) % total;
+        const problem = await Problem.findOne()
+            .select("title slug difficulty tags")
+            .sort({ _id: 1 })
+            .skip(dayIndex);
+
+        res.json({ success: true, data: problem });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // Get One Problem
 exports.getProblem = async (req, res) => {
     try {
@@ -61,7 +83,6 @@ exports.getProblem = async (req, res) => {
             success: true,
             data: problem
         });
-
     } catch (error) {
         res.status(500).json({
             success: false,

@@ -53,6 +53,11 @@ const userSchema = new mongoose.Schema(
             default: "user"
         },
 
+        banned: {
+            type: Boolean,
+            default: false
+        },
+
         // --- NEW METRICS INTEGRATED FOR DYNAMIC PROFILES ---
         title: { 
             type: String, 
@@ -118,14 +123,6 @@ const userSchema = new mongoose.Schema(
             medium: { type: Number, default: 0 },
             hard: { type: Number, default: 0 },
         },
-
-        // Tracks unique programming language metrics counts
-        languages: [
-            {
-                name: { type: String }, // e.g., "C++", "Python"
-                count: { type: Number, default: 0 }
-            }
-        ],
 
         // Sub-collection document log array to track standard submissions stream
         solvedProblems: [

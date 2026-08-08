@@ -40,6 +40,46 @@ exports.createTestCase = async (req, res) => {
     }
 };
 
+// PUT /api/testcases/:id
+exports.updateTestCase = async (req, res) => {
+    try {
+        const { input, expectedOutput, isHidden, order } = req.body;
+        const update = {};
+        if (input !== undefined) update.input = input;
+        if (expectedOutput !== undefined) update.expectedOutput = expectedOutput;
+        if (isHidden !== undefined) update.isHidden = isHidden;
+        if (order !== undefined) update.order = order;
+
+        const testCase = await TestCase.findByIdAndUpdate(req.params.id, update, {
+            new: true,
+            runValidators: true,
+        });
+
+        if (!testCase) {
+            return res.status(404).json({ success: false, message: "Test case not found" });
+        }
+
+        res.json({ success: true, data: testCase });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// DELETE /api/testcases/:id
+exports.deleteTestCase = async (req, res) => {
+    try {
+        const testCase = await TestCase.findByIdAndDelete(req.params.id);
+
+        if (!testCase) {
+            return res.status(404).json({ success: false, message: "Test case not found" });
+        }
+
+        res.json({ success: true, message: "Test case deleted successfully" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // GET /api/testcases/problem/:problemId
 exports.getProblemTestCases = async (req, res) => {
     try {

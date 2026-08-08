@@ -34,7 +34,22 @@ const tournamentResultSchema = new mongoose.Schema(
             default: 0
         },
 
-        problemsSolved: {
+        wins: {
+            type: Number,
+            default: 0
+        },
+
+        draws: {
+            type: Number,
+            default: 0
+        },
+
+        losses: {
+            type: Number,
+            default: 0
+        },
+
+        matchesPlayed: {
             type: Number,
             default: 0
         }
