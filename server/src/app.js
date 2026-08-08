@@ -17,6 +17,7 @@ const battleRoutes = require("./routes/battle.routes");
 const statsRoutes = require("./routes/stats.routes");
 const discussionRoutes = require("./routes/discussion.routes");
 const contestRoutes = require("./routes/contest.routes");
+const tournamentRoutes = require("./routes/tournament.routes");
 const { corsOptions } = require("./config/cors");
 const { apiLimiter } = require("./middleware/rateLimit.middleware");
 
@@ -49,6 +50,7 @@ app.use("/api/battles", battleRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/discussions", discussionRoutes);
 app.use("/api/contests", contestRoutes);
+app.use("/api/tournaments", tournamentRoutes);
 
 app.use(errorHandler);
 

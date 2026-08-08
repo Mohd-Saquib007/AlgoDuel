@@ -8,7 +8,7 @@ import api from "../../api/axios";
 import { useBattleSocket } from "../../context/SocketContext";
 import { useAuth } from "../../context/AuthContext";
 
-function EditorHeader({ problemSlug, isBattleMode, roomId }) {
+function EditorHeader({ problemSlug, isBattleMode, roomId, tournamentId, onArenaAward }) {
   const { run, loading, code, language, reset } = useContext(ExecutionContext);
   const [sampleTestCase, setSampleTestCase] = useState("");
   const navigate = useNavigate();
@@ -61,11 +61,12 @@ function EditorHeader({ problemSlug, isBattleMode, roomId }) {
         problemId: problemSlug,
         language,
         sourceCode: code,
+        ...(tournamentId ? { tournamentId } : {}),
       });
 
       if (res) {
         const verdict = res.verdict || res.data?.verdict;
-        
+
         if (isBattleMode && verdict === "Accepted") {
           // 🟢 MULTIPLAYER INTERCEPT GATE: Tell the socket orchestra this room has a clear winner
           // (the server identifies the submitter from the authenticated socket, not this payload)
@@ -74,6 +75,18 @@ function EditorHeader({ problemSlug, isBattleMode, roomId }) {
             runtime: res.time || res.run?.time || "74 ms",
             memory: res.memory || res.run?.memory || "14.8 MB"
           });
+        } else if (tournamentId) {
+          // Arena scoring is fully server-driven — no socket emit needed
+          // here, the server already broadcast leaderboard_updated. Just
+          // surface the immediate result from the REST response.
+          if (res.awardedPoints > 0) {
+            toast.success(`+${res.awardedPoints} pts${res.tournamentStreak > 1 ? ` (streak x${res.tournamentStreak})` : ""}`);
+            onArenaAward?.(problemSlug);
+          } else if (verdict === "Accepted") {
+            toast.success("Already solved — no extra points, but nice consistency check.");
+          } else {
+            toast.error(`Submission result: ${verdict || "Unknown"}`);
+          }
         } else {
           // 🔵 STANDARD SINGLE-PLAYER POPUP: Default practice view notification
           if (verdict === "Accepted") {

@@ -14,6 +14,15 @@ const submissionSchema = new mongoose.Schema(
             required: true
         },
 
+        // Set when this submission was made inside a live Arena Tournament —
+        // gives a durable audit trail to replay score/streak from if the
+        // in-memory/Redis arena state is ever lost (see arena.service.js).
+        tournament: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Tournament",
+            default: null
+        },
+
         language: {
             type: String,
             required: true,

@@ -1,10 +1,12 @@
 const Submission = require("../models/submission.model");
-const TestCase = require("../models/testcase.model"); 
-const Problem = require("../models/problem.model"); 
+const TestCase = require("../models/testcase.model");
+const Problem = require("../models/problem.model");
 const User = require("../models/user.model");
+const Tournament = require("../models/tournament.model");
 const mongoose = require("mongoose");
 const { generateHarness, serializeStdin } = require("../utils/harnessGenerator");
 const roomStore = require("../services/roomStore");
+const arenaService = require("../services/arena.service");
 const { executionQueue, executionQueueEvents } = require("../queues/execution.queue");
 
 const LANGUAGE_ALIASES = {
@@ -66,7 +68,7 @@ function outputsMatch(actual, expected) {
 
 exports.createSubmission = async (req, res) => {
   try {
-    const { problemId, roomId, sourceCode } = req.body;
+    const { problemId, roomId, tournamentId, sourceCode } = req.body;
     const language = normalizeLanguage(req.body.language);
 
     if (!language || !sourceCode) {
@@ -218,9 +220,60 @@ exports.createSubmission = async (req, res) => {
       }
     }
 
+    // --- ARENA TOURNAMENT SCORING ---
+    // Re-validates unlock status server-side (the client/getBySlug filtering
+    // is UI-only) before awarding any points — gates the scoring side effect,
+    // not grading itself, matching how contests never gate grading either.
+    let tournamentAwardedPoints = 0;
+    let tournamentScore = null;
+    let tournamentStreak = null;
+
+    if (tournamentId && req.user?._id) {
+      try {
+        const tournamentDoc = await Tournament.findById(tournamentId)
+          .populate("problems.problem", "difficulty");
+
+        const arena = tournamentDoc ? arenaService.getOrCreateArena(tournamentDoc) : null;
+
+        if (arena) {
+          // Idempotent — guarantees a REST-only client that never opened a
+          // socket still gets credited ("late join starts at zero").
+          arenaService.joinArena(tournamentId, req.user);
+
+          const problemEntry = arena.problems.find((p) => p.problem === String(targetProblemId));
+          const unlockTime = new Date(arena.startTime).getTime() + (problemEntry?.unlockOffsetSeconds || 0) * 1000;
+
+          if (problemEntry && Date.now() >= unlockTime) {
+            const { changed, participant, awardedPoints } = arenaService.recordSubmission(
+              tournamentId,
+              String(req.user._id),
+              { problemId: targetProblemId, verdict }
+            );
+
+            if (participant) {
+              tournamentScore = participant.score;
+              tournamentStreak = participant.streak;
+            }
+
+            if (changed) {
+              tournamentAwardedPoints = awardedPoints;
+              const io = req.app.get("io");
+              io?.to(`arena_${tournamentId}`).emit(
+                "leaderboard_updated",
+                arenaService.getLeaderboardSnapshot(tournamentId, { limit: 20 })
+              );
+            }
+          }
+        }
+      } catch (arenaErr) {
+        console.error("Tournament scoring failed:", arenaErr.message);
+      }
+    }
+
     const submission = await Submission.create({
       user: req.user?._id || null,
       problem: targetProblemId,
+      tournament: tournamentId || null,
       language,
       sourceCode,
       verdict
@@ -257,13 +310,16 @@ exports.createSubmission = async (req, res) => {
       }
     }
 
-    return res.status(201).json({ 
-      success: true, 
-      verdict, 
+    return res.status(201).json({
+      success: true,
+      verdict,
       passedCount,
       totalCount,
       failedTestCase: failedDetails,
-      submission 
+      submission,
+      awardedPoints: tournamentAwardedPoints,
+      tournamentScore,
+      tournamentStreak
     });
 
   } catch (error) {

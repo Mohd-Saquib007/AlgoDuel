@@ -1,11 +1,14 @@
 const Problem = require("../models/problem.model");
 const User = require("../models/user.model");
 const Submission = require("../models/submission.model");
+const Tournament = require("../models/tournament.model");
 const { calculateEloRatings } = require("../utils/elo");
 const { checkPlagiarism } = require("../utils/plagiarism");
 const socketAuthMiddleware = require("../middleware/socketAuth.middleware");
 const roomStore = require("./roomStore");
 const { invalidatePage1 } = require("./leaderboardCache");
+const arenaStore = require("./arenaStore");
+const arenaService = require("./arena.service");
 
 const MATCH_DURATION_SECONDS = 900;
 const DISCONNECT_GRACE_MS = 45 * 1000;
@@ -219,6 +222,18 @@ const initSocketManager = (io, app) => {
     }
   });
 
+  // Rehydrate any Arena Tournaments that were live when the process last
+  // exited — hydrateArena reschedules each arena's end-sweep (or finalizes
+  // it immediately if the window already closed while the server was down).
+  arenaStore.loadAllArenas().then((arenas) => {
+    for (const arena of arenas) {
+      arenaService.hydrateArena(arena);
+    }
+    if (arenas.length) {
+      console.log(`[ARENA] Rehydrated ${arenas.length} in-flight tournament(s) from Redis`);
+    }
+  });
+
   io.on("connection", (socket) => {
     const authedUser = socket.data.user;
     const authedUserId = String(authedUser._id);
@@ -257,6 +272,39 @@ const initSocketManager = (io, app) => {
         player2: room.player2,
         problem: room.problem,
       });
+    });
+
+    // --- JOIN A LIVE ARENA TOURNAMENT ROOM ---
+    socket.on("join_arena", async ({ tournamentId }) => {
+      if (!tournamentId) return;
+
+      try {
+        // Mirrors tournament.controller.js's REST join handler — the arena
+        // may not have been created in memory yet (e.g. this is the first
+        // person to open the arena page for this tournament), so hydrate it
+        // from Mongo rather than assuming activeArenas already has it.
+        let arena = arenaService.activeArenas.get(String(tournamentId));
+        if (!arena) {
+          const tournamentDoc = await Tournament.findById(tournamentId)
+            .populate("problems.problem", "difficulty");
+          arena = tournamentDoc ? arenaService.getOrCreateArena(tournamentDoc) : null;
+        }
+
+        if (!arena) return socket.emit("arena_sync_error", { message: "Tournament not live" });
+
+        socket.join(`arena_${tournamentId}`);
+        arenaService.joinArena(tournamentId, authedUser);
+
+        socket.emit("arena_sync", arenaService.getLeaderboardSnapshot(tournamentId, { limit: 20 }));
+      } catch (err) {
+        console.error("[ARENA] join_arena failed:", err.message);
+        socket.emit("arena_sync_error", { message: "Failed to join tournament" });
+      }
+    });
+
+    socket.on("leave_arena", ({ tournamentId }) => {
+      if (!tournamentId) return;
+      socket.leave(`arena_${tournamentId}`);
     });
 
     // --- ENQUEUE USER INTO MATCHMAKING POOL ---
