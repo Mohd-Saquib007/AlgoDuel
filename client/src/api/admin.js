@@ -27,6 +27,11 @@ export const setUserBanned = async (id, banned) => {
   return response.data;
 };
 
+export const deleteAdminUser = async (id) => {
+  const response = await api.delete(`/admin/users/${id}`);
+  return response.data;
+};
+
 // Analytics
 export const getAdminAnalytics = async () => {
   const response = await api.get("/admin/analytics");

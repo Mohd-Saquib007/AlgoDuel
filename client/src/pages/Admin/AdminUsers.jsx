@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Search, ShieldCheck, Ban, ShieldOff, Users as UsersIcon } from "lucide-react";
-import { getAdminUsers, setUserRole, setUserBanned } from "../../api/admin";
+import { Search, ShieldCheck, Ban, ShieldOff, Trash2, Users as UsersIcon } from "lucide-react";
+import { getAdminUsers, setUserRole, setUserBanned, deleteAdminUser } from "../../api/admin";
 import { useAuth } from "../../context/AuthContext";
 
 function AdminUsers() {
@@ -52,6 +52,20 @@ function AdminUsers() {
       toast.success(`${targetUser.username} ${nextBanned ? "banned" : "unbanned"}.`);
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to update ban status.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteUser = async (targetUser) => {
+    if (!window.confirm(`Permanently delete ${targetUser.username}? This can't be undone.`)) return;
+    setBusyId(targetUser._id);
+    try {
+      await deleteAdminUser(targetUser._id);
+      setUsers((prev) => prev.filter((u) => u._id !== targetUser._id));
+      toast.success(`${targetUser.username} deleted.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete user.");
     } finally {
       setBusyId(null);
     }
@@ -146,6 +160,13 @@ function AdminUsers() {
                           }`}
                         >
                           <Ban size={13} /> {u.banned ? "Unban" : "Ban"}
+                        </button>
+                        <button
+                          disabled={isSelf || busyId === u._id}
+                          onClick={() => handleDeleteUser(u)}
+                          className="flex items-center gap-1 rounded-lg bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Trash2 size={13} /> Delete
                         </button>
                       </div>
                     </td>
