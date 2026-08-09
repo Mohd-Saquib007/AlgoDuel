@@ -108,18 +108,27 @@ const executeInSandbox = async (language, sourceCode, stdin = "") => {
   // decimal parsing of the zero-padded microsecond string — without it,
   // bash's arithmetic treats a leading-zero number as octal and silently
   // computes the wrong value.
-  const timedRun = [
+const runLines = [
+    "#!/bin/bash",
+    "set -o pipefail",
+    config.compileCmd ? `${config.compileCmd} > compile.log 2>&1` : null,
+    config.compileCmd
+        ? `if [ $? -ne 0 ]; then echo __COMPILE_FAILED__; exit 1; fi`
+        : null,
     "start=$EPOCHREALTIME",
     `${config.runCmd} < input.txt`,
     "rc=$?",
     "end=$EPOCHREALTIME",
     'echo $(( ( (10#${end#*.} - 10#${start#*.}) + (10#${end%.*} - 10#${start%.*}) * 1000000 ) / 1000 )) > time.txt',
     "exit $rc",
-  ].join("; ");
-  const dockerCmd = [
+].filter(Boolean).join("\n");
+
+await fs.writeFile(path.join(hostDir, "run.sh"), runLines, "utf8");
+
+const dockerCmd = [
     ...buildDockerRunArgs(containerName, hostDir),
-    `bash -lc ${JSON.stringify(`${config.compileCmd ? config.compileCmd + " && " : ""}${timedRun}`)}`,
-  ].join(" ");
+    "bash run.sh",
+].join(" ");
 
   return new Promise((resolve) => {
     exec(dockerCmd, { timeout: 10000, maxBuffer: 5 * 1024 * 1024 }, async (error, stdout, stderr) => {
@@ -168,20 +177,25 @@ const executeBatchInSandbox = async (language, sourceCode, testCases) => {
   const driverLines = [
     "#!/bin/bash",
     config.compileCmd ? `${config.compileCmd} > compile.log 2>&1` : null,
-    config.compileCmd ? `if [ $? -ne 0 ]; then echo __COMPILE_FAILED__; exit 1; fi` : null,
+    config.compileCmd
+        ? `if [ $? -ne 0 ]; then echo __COMPILE_FAILED__; exit 1; fi`
+        : null,
+
     `for f in inputs/*.txt; do`,
     `  base=$(basename "$f" .txt)`,
-    // $EPOCHREALTIME (bash 5+ builtin, not `date +%N` — see the comment in
-    // executeInSandbox for why) around the existing timeout-wrapped run;
-    // `timeout`'s own exit code (124 on kill) is unaffected since it's
-    // still the direct thing being timed.
+
     "  start=$EPOCHREALTIME",
+
     `  timeout ${PER_TEST_TIMEOUT_SEC}s ${config.runCmd} < "$f" > "outputs/$base.out" 2> "outputs/$base.err"`,
+
     `  echo $? > "outputs/$base.status"`,
+
     "  end=$EPOCHREALTIME",
+
     '  echo $(( ( (10#${end#*.} - 10#${start#*.}) + (10#${end%.*} - 10#${start%.*}) * 1000000 ) / 1000 )) > "outputs/$base.time"',
+
     `done`,
-  ].filter(Boolean).join("\n");
+].filter(Boolean).join("\n");
 
   await fs.writeFile(path.join(hostDir, "run.sh"), driverLines, "utf8");
 
