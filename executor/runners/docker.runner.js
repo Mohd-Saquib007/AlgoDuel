@@ -185,8 +185,17 @@ const executeBatchInSandbox = async (language, sourceCode, testCases) => {
 
   await fs.writeFile(path.join(hostDir, "run.sh"), driverLines, "utf8");
 
-  const dockerCmd = [...buildDockerRunArgs(containerName, hostDir), `bash run.sh`].join(" ");
+  const sandboxCommand =
+  `${config.compileCmd ? config.compileCmd + " && " : ""}${timedRun}`;
 
+// Prevent the outer /bin/sh from expanding Bash variables/arithmetic.
+// These $ expressions must be evaluated inside the sandbox's bash.
+const escapedSandboxCommand = sandboxCommand.replace(/\$/g, "\\$");
+
+const dockerCmd = [
+  ...buildDockerRunArgs(containerName, hostDir),
+  `bash -lc ${JSON.stringify(escapedSandboxCommand)}`,
+].join(" ");
   // Generous but bounded: compile time + per-test budget, capped so a
   // pathological batch can't hang the request thread indefinitely.
   const hardTimeoutMs = Math.min(60000, 10000 + testCases.length * (PER_TEST_TIMEOUT_SEC * 1000 + 500));
