@@ -6,6 +6,17 @@ const { v4: uuidv4 } = require("uuid");
 const PER_TEST_TIMEOUT_SEC = 5;
 const TIMEOUT_EXIT_CODE = 124; // coreutils/busybox `timeout` uses this on kill
 
+// Sandbox runs are spawned as SIBLING containers via the host's Docker
+// socket (Docker-outside-of-Docker), not nested inside this process's own
+// container. The `-v hostDir:/sandbox` bind mount below is resolved by the
+// HOST daemon, not by this container's filesystem view — so if the
+// executor itself runs in a container, hostDir must be a path that's ALSO
+// valid on the host (i.e. the container's temp dir is bind-mounted from a
+// host directory of the identical absolute path; see deploy/docker-compose
+// and its EXECUTOR_TEMP_DIR wiring). Bare `node app.js` on a VM doesn't
+// need this — the default (relative to this file) is fine there.
+const TEMP_ROOT = process.env.EXECUTOR_TEMP_DIR || path.join(__dirname, "..", "temp");
+
 const LANGUAGE_CONFIG = {
   cpp: { fileName: "Main.cpp", compileCmd: "g++ -O2 Main.cpp -o Main.out", runCmd: "./Main.out" },
   python: { fileName: "script.py", compileCmd: null, runCmd: "python3 script.py" },
@@ -74,9 +85,17 @@ async function readDurationMs(filePath) {
 const executeInSandbox = async (language, sourceCode, stdin = "") => {
   const config = resolveLanguage(language);
   const id = uuidv4();
-  const hostDir = path.join(__dirname, "..", "temp", id);
+  const hostDir = path.join(TEMP_ROOT, id);
   const containerName = `algoduel-run-${id}`;
   await fs.mkdir(hostDir, { recursive: true });
+  // The sandbox container runs as an unprivileged, non-root `sandboxuser`
+  // (see Dockerfile.sandbox) but this directory is created by this process
+  // (root, in the executor container) — without this, compilation fails
+  // with EACCES the moment the sandbox tries to write its own output binary
+  // into a directory it doesn't own. Explicit chmod, not the mkdir `mode`
+  // option, because `mode` is still subject to umask and won't reliably
+  // land on world-writable.
+  await fs.chmod(hostDir, 0o777);
 
   await fs.writeFile(path.join(hostDir, config.fileName), sourceCode, "utf8");
   await fs.writeFile(path.join(hostDir, "input.txt"), stdin, "utf8");
@@ -128,13 +147,18 @@ const executeInSandbox = async (language, sourceCode, stdin = "") => {
 const executeBatchInSandbox = async (language, sourceCode, testCases) => {
   const config = resolveLanguage(language);
   const id = uuidv4();
-  const hostDir = path.join(__dirname, "..", "temp", id);
+  const hostDir = path.join(TEMP_ROOT, id);
   const containerName = `algoduel-batch-${id}`;
   const inputsDir = path.join(hostDir, "inputs");
   const outputsDir = path.join(hostDir, "outputs");
 
   await fs.mkdir(inputsDir, { recursive: true });
   await fs.mkdir(outputsDir, { recursive: true });
+  // Same reasoning as executeInSandbox's chmod above — the sandbox's
+  // non-root `sandboxuser` writes its compiled binary into hostDir and its
+  // per-test stdout/stderr/status/time files into outputsDir, neither of
+  // which it owns by default.
+  await Promise.all([hostDir, inputsDir, outputsDir].map((dir) => fs.chmod(dir, 0o777)));
 
   await fs.writeFile(path.join(hostDir, config.fileName), sourceCode, "utf8");
   await Promise.all(

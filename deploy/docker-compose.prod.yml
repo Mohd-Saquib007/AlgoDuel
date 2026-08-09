@@ -1,0 +1,111 @@
+name: algoduel
+
+# Production stack. Run from the deploy/ directory:
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+#
+# MongoDB is NOT in this file — the app uses MongoDB Atlas (cloud), set via
+# MONGODB_URI below. Everything else (Redis, API server, code-execution
+# worker, sandboxed-execution service, and the public-facing client/proxy)
+# runs on this one host so the executor can reach the real Docker daemon it
+# needs (see executor/Dockerfile's header comment for why that rules out
+# most serverless/PaaS hosts).
+#
+# `restart: always` on every service + a systemd unit wrapping this whole
+# file (see deploy/algoduel.service) is what keeps the stack up permanently
+# — a VPS you're paying for has no "scale to zero on inactivity" behavior
+# in the first place, unlike a free-tier PaaS web service.
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: algoduel-redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    restart: always
+    volumes:
+      - algoduel_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "--no-auth-warning", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [algoduel_internal]
+
+  server:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    container_name: algoduel-server
+    restart: always
+    env_file: .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      EXECUTOR_SERVICE_URL: http://executor:7000
+      NODE_ENV: production
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:5000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks: [algoduel_internal]
+
+  executor:
+    build:
+      context: ../executor
+      dockerfile: Dockerfile
+    container_name: algoduel-executor
+    restart: always
+    environment:
+      PORT: 7000
+      EXECUTOR_TEMP_DIR: ${EXECUTOR_TEMP_DIR}
+    volumes:
+      # Docker-outside-of-Docker: lets the executor shell out to `docker run`
+      # for each sandboxed submission, using the HOST's daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Host path MUST equal the container path (EXECUTOR_TEMP_DIR) — sibling
+      # containers spawned via the socket are mounted by the host daemon, so
+      # it needs to resolve this path on the HOST filesystem, not inside
+      # this container. See docker.runner.js's TEMP_ROOT comment.
+      - ${EXECUTOR_TEMP_DIR}:${EXECUTOR_TEMP_DIR}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:7000/run',r=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [algoduel_internal]
+
+  client:
+    build:
+      context: ../client
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+    container_name: algoduel-client
+    restart: always
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - algoduel_caddy_data:/data
+      - algoduel_caddy_config:/config
+    depends_on:
+      - server
+    networks: [algoduel_internal]
+
+networks:
+  algoduel_internal:
+
+volumes:
+  algoduel_redis_data:
+  algoduel_caddy_data:
+  algoduel_caddy_config:

@@ -1,0 +1,9 @@
+[Unit]
+Description=AlgoDuel health monitor (one-shot check, triggered by algoduel-monitor.timer)
+After=docker.service
+
+[Service]
+Type=oneshot
+# EDIT THIS to match algoduel.service's WorkingDirectory
+WorkingDirectory=/opt/algoduel/deploy
+ExecStart=/usr/bin/node health-monitor.js

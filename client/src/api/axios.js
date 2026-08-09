@@ -1,12 +1,14 @@
 import axios from "axios";
 
-// Automatically detect production vs local environment
-const isProduction = typeof window !== "undefined" && !window.location.hostname.includes("localhost");
+// Local dev: Vite (5173) and Express (5000) are different origins, so the
+// API needs an explicit absolute URL. In production the standard deployment
+// serves the client and reverse-proxies /api to the server from the SAME
+// origin (see deploy/nginx.conf), so a relative path is both correct and
+// avoids ever silently pointing at a stale/unrelated hostname if the env
+// var isn't set. Override with VITE_API_URL for a split-domain deployment.
+const isLocalDev = typeof window !== "undefined" && window.location.hostname.includes("localhost");
 
-const API_URL = import.meta.env.VITE_API_URL || 
-  (isProduction 
-    ? "https://algoduel-server.onrender.com/api" 
-    : "http://localhost:5000/api");
+const API_URL = import.meta.env.VITE_API_URL || (isLocalDev ? "http://localhost:5000/api" : "/api");
 
 const api = axios.create({
     baseURL: API_URL,

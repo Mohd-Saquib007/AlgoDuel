@@ -1,0 +1,26 @@
+{$DOMAIN:localhost} {
+	encode gzip zstd
+
+	# `handle` blocks are evaluated in the order written and are mutually
+	# exclusive (first match wins) — unlike bare top-level directives, which
+	# Caddy silently re-sorts into a fixed priority order regardless of file
+	# order. That matters here: without explicit `handle` blocks, the SPA
+	# fallback's `try_files` runs BEFORE `reverse_proxy` no matter where it's
+	# written, rewriting /api/* to /index.html before the proxy ever sees it.
+	handle /api/* {
+		reverse_proxy server:5000
+	}
+
+	# Caddy detects the Connection:Upgrade header on its own and proxies
+	# WebSockets correctly, no extra config needed (unlike nginx, which needs
+	# explicit Upgrade/Connection header passing).
+	handle /socket.io/* {
+		reverse_proxy server:5000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
