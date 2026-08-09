@@ -1,0 +1,23 @@
+[Unit]
+Description=AlgoDuel production stack (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# EDIT THIS to wherever you cloned the repo on the server, e.g. /opt/algoduel/deploy
+WorkingDirectory=/opt/algoduel/deploy
+ExecStartPre=/usr/bin/docker compose -f docker-compose.prod.yml --env-file .env pull --ignore-pull-failures
+ExecStart=/usr/bin/docker compose -f docker-compose.prod.yml --env-file .env up --build
+ExecStop=/usr/bin/docker compose -f docker-compose.prod.yml --env-file .env down
+# Foreground `up` (no -d) so systemd actually has a process to supervise —
+# if Docker Compose itself dies (not just a container inside it), systemd
+# restarts the whole thing. Individual container crashes are instead
+# handled by each service's own `restart: always` in the compose file.
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

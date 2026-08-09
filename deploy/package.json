@@ -1,0 +1,14 @@
+{
+  "name": "algoduel-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone 5-minute health monitor for the AlgoDuel production stack — runs on the host (outside Docker) via cron/systemd timer, independent of the app itself, and emails the admin on state changes.",
+  "main": "health-monitor.js",
+  "scripts": {
+    "check": "node health-monitor.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "nodemailer": "^9.0.5"
+  }
+}

@@ -4,10 +4,13 @@ import { io } from "socket.io-client";
 const SocketContext = createContext(null);
 
 // Same environment detection as api/axios.js, but pointed at the server's
-// origin rather than the /api prefix — Socket.IO connects at the root.
-const isProduction = typeof window !== "undefined" && !window.location.hostname.includes("localhost");
+// origin rather than the /api prefix — Socket.IO connects at the root. In
+// production nginx proxies /socket.io on the SAME origin as the page (see
+// deploy/nginx.conf), so falling back to window.location.origin is both
+// correct and avoids ever silently pointing at a stale/unrelated hostname.
+const isLocalDev = typeof window !== "undefined" && window.location.hostname.includes("localhost");
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ||
-  (isProduction ? "https://algoduel-server.onrender.com" : "http://localhost:5000");
+  (isLocalDev ? "http://localhost:5000" : window.location.origin);
 
 export const SocketProvider = ({ children }) => {
     const [currentBattleRoom, setCurrentBattleRoom] = useState(null);
