@@ -100,7 +100,7 @@ const executeInSandbox = async (language, sourceCode, stdin = "") => {
   ].join(" ");
 
   return new Promise((resolve) => {
-    exec(dockerCmd, { timeout: 10000, maxBuffer: 5 * 1024 * 1024 }, async (error, stdout, stderr) => {
+    exec(dockerCmd, { timeout: 20000, maxBuffer: 5 * 1024 * 1024 }, async (error, stdout, stderr) => {
       const durationMs = await readDurationMs(path.join(hostDir, "time.txt"));
 
       if (error?.killed) killContainer(containerName);

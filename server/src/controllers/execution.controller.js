@@ -50,7 +50,7 @@ exports.runCode = async (req, res) => {
         language,
         sourceCode: compiledSource,
         stdin: serializedStdin
-      }, { timeout: 10000 });
+      }, { timeout: 30000 });
 
       const sandboxData = response.data?.run || response.data || {};
       const rawStderr = String(sandboxData.stderr || "").trim();
